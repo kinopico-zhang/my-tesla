@@ -20,10 +20,9 @@ from .repository.map_roads import (adopt_v2_ok, closed_drives,
                                    done_drive_ids, drive_points, road_row,
                                    save_road)
 from .roads_fit import ROAD_FIT_V, fit_drive
-from .settings_store import amap_web_key_value, mark_roads_initial_done
+from . import map_providers
+from .settings_store import mark_roads_initial_done
 
-CALL_CAP_PER_DAY = 9000   # 自记账日上限 (官方个人 1 万, 留余量)
-THROTTLE_S = 0.4          # 相邻 REST 调用最小间隔
 IDLE_SLEEP_S = 60         # 空转轮询 (无 key / 无待办)
 PEAK_DELAY_S = 90         # 启动错峰: 两条预热线程先跑
 ROUND_MAX = 50            # 每轮最多处理行程数 (再查待办, 不长占库)
@@ -115,12 +114,13 @@ def _round(tesla_factory: sessionmaker[Session],
         if adopted:
             print(f"[roads] v2→v{ROAD_FIT_V} 直采 {adopted} 程 "
                   f"(ok 无推断, 不重拟合)", file=sys.stderr)
-        key = amap_web_key_value(own)
+        provider = map_providers.active(own)
+        key = map_providers.server_key(own, provider)
         if not key:
             return False, 0.0
         done = done_drive_ids(own, ROAD_FIT_V)
     _roll_day()
-    if _State.calls_today >= CALL_CAP_PER_DAY:
+    if _State.calls_today >= map_providers.day_cap(provider, "roads"):
         return False, _seconds_to_midnight()
     with tesla_factory() as session:
         todo = [(i, km) for i, km in closed_drives(session)
@@ -137,7 +137,8 @@ def _round(tesla_factory: sessionmaker[Session],
     pending = [t for t in todo
                if _State.attempts.get(t[0], 0) < ATTEMPTS_MAX][:ROUND_MAX]
     progressed = False
-    client = roads_amap.AmapClient(key, min_interval=THROTTLE_S)
+    client = map_providers.make_client(
+        provider, key, min_interval=map_providers.throttle(provider))
     try:
         for drive_id, km in pending:
             if _State.stop.is_set():

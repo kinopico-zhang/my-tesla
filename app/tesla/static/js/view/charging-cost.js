@@ -1,6 +1,9 @@
 // view/charging-cost.js — 充电记录视图 (壳版 6/6): 费用编辑 —— 卡片胶囊与
 // 详情格都能补录 (iOS alert 风格弹窗), 保存后卡片/详情就地更新。
 // 壳版差异: 元素/导出名加 chg- 前缀。
+// 2026-10-19 (用户点名「点添加费用, 光标直接在输入框里 + 键盘自动弹」):
+// 聚焦从 rAF+setTimeout(80) 改同步 —— 隔一拍再 focus, 车机/iOS 只当脚本
+// 自发聚焦, 光标不落软键盘更不弹 (编组/驾驶员改名弹层本就是同步路)。
 /* global $, money, chgItemsById, chgMasonry, chgRenderCard, detailCache,
           chgSheetOpen, chgCurrentDetailId, chgAlertBd, chgAlInput, chgSheetBody */
 /* exported editCost, chgCloseAlert */
@@ -15,11 +18,12 @@ function editCost(it) {
   $("#chg-al-err").textContent = "";
   $("#chg-al-clear").hidden = it.cost == null;
   chgAlertBd.hidden = false;
-  requestAnimationFrame(() => {
-    chgAlertBd.classList.add("on");
-    chgAlInput.value = it.cost != null ? it.cost : "";
-    setTimeout(() => { chgAlInput.focus(); chgAlInput.select(); }, 80);
-  });
+  chgAlInput.value = it.cost != null ? it.cost : "";
+  // 聚焦必须与点击同一次同步调用 (手势链内), 弹窗动画 (230ms 淡入) 不
+  // 等它 —— opacity:0 的元素照样接得住焦点
+  chgAlInput.focus();
+  chgAlInput.select();
+  requestAnimationFrame(() => { chgAlertBd.classList.add("on"); });
 }
 
 function chgCloseAlert() {

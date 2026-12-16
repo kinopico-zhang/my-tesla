@@ -173,44 +173,22 @@ def test_place_templates_rejects_overlong(auth, owndb):
     assert auth.get(TAPI).json()["trips"] == ""      # 没存进去
 
 
-def test_place_templates_preview_renders_fullest_rows(auth, db, owndb):
-    """预览 (五改后一卡带 2-3 条例子): 缓存行按组件全度排序各渲染一遍 ——
-    渲染单一源在服务端, 前端只搬运不重抄; 组件缺的行也在例子里 (渲染缺
-    谁空谁, 正好示范「没数据的部件自动留空」)。"""
-    save_place_name(owndb, place_name_row(1, "ok", 3, "残行",
-                                          district="南山区"))  # 组件缺: 排后面
-    save_place_name(owndb, place_name_row(
-        2, "ok", 3, "万象天地", province="广东省", city="深圳市",
-        district="南山区",
-        fields=PlaceFields(township="粤海街道", street="深南大道",
-                           number="88号", poi="万象城")))
+def test_place_templates_preview_builtin_samples(auth):
+    """预览例子 = 三个内置示例地点 (2026-10-19 用户点名「示例随机搞几个
+    有代表性的地点, 不要用用户的地点来示例」): 不读用户地名缓存 —— 一条
+    全组件 / 一条直辖市 (city 空, {市} 并省层不重复) / 一条缺组件 (门牌/
+    POI/推荐空, 示范缺件留空)。渲染单一源在服务端, 前端只搬运不重抄。"""
     d = auth.post(TAPI + "/preview",
-                  json={"trips": "{市}{区}", "charging": "{POI}",
-                        "places": "{镇}"}).json()
-    assert d["rows"][0] == {"sample": "万象天地", "trips": "深圳市南山区",
-                            "charging": "万象城", "places": "粤海街道"}
-    assert d["rows"][1]["sample"] == "残行"
-    assert d["rows"][1]["trips"] == "南山区"      # {市} 空: 只剩 {区}
-    assert d["rows"][1]["charging"] == ""         # 没组件渲染空 (回默认)
-
-
-def test_place_templates_preview_caps_three_rows(auth, owndb):
-    """例子封顶 3 条 (多了刷屏), 组件最全的先挑。"""
-    for i in range(1, 5):
-        save_place_name(owndb, place_name_row(
-            i, "ok", 3, f"地名{i}", district=f"区{i}",
-            fields=PlaceFields(poi=f"点{i}") if i <= 2 else PlaceFields()))
-    rows = auth.post(TAPI + "/preview",
-                     json={"trips": "{POI}", "charging": "", "places": ""}).json()["rows"]
-    assert [r["sample"] for r in rows] == ["地名1", "地名2", "地名3"]   # 地名4 截在门外
-    assert rows[0]["trips"] == "点1"    # poi 在的排前, 空 poi 的按 id 续排
-
-
-def test_place_templates_preview_without_rows(auth, owndb):
-    """还没跑过命名: 例子没原料, rows 空 (前端转「还没有地名样例」提示)。"""
-    d = auth.post(TAPI + "/preview",
-                  json={"trips": "{区}", "charging": "", "places": ""}).json()
-    assert d == {"rows": []}
+                  json={"trips": "{省}{市}{区}", "charging": "{POI}",
+                        "places": "{路}"}).json()
+    assert [r["sample"] for r in d["rows"]] == \
+        ["湖滨充电站", "梧桐小院", "湖畔营地"]
+    assert d["rows"][0] == {"sample": "湖滨充电站",
+                            "trips": "浙江省杭州市西湖区",
+                            "charging": "湖滨步行街", "places": "保俶路"}
+    assert d["rows"][1]["trips"] == "上海市黄浦区"   # 直辖市: {省} 空, {市} 并省层
+    assert d["rows"][2]["charging"] == ""            # 缺组件: 渲染空 (前端回默认)
+    assert d["rows"][2]["places"] == "珞狮南路"      # {路} 兜到最近道路
 
 
 # ---------------------------------------------------------------- 三张消费面
@@ -292,12 +270,32 @@ def test_place_template_card_wiring(auth):
     """设置页「地点显示」独立页 (2026-10-18 五改, 后两改用户点名「独立配
     置页面, 不要和常用地点放在一起」+「一界面一卡, 输入框是 tag 列表的
     空间, 键盘上的内容就是部件」): 一界面一卡 (标题 + tag 列表输入区 +
-    2-3 条例子), 文本框整链退役 —— 模板拆成最小单元标签, 点标签即删,
-    键盘部件键接末尾; 键盘单件搬进正在编辑的卡, 保存走专用端点, 改动
-    停 300ms 防抖换例子 (进页预取), 三张列表卡优先吃服务端渲染行。"""
+    2-3 条例子), 文本框整链退役 —— 模板拆成最小单元标签, 键盘部件键接
+    末尾; 2026-10-19 键盘改系统键盘样底部悬浮 (fixed 列底滑入滑出, 滚
+    动容器垫键盘高), 例子只吃内置示例地点; 保存走专用端点, 改动停
+    300ms 防抖换例子 (进页预取), 三张列表卡优先吃服务端渲染行。同日删
+    两段说明文字 (标题下操作 hint + 末段规则); 同日用户点名「点击
+    inputbox 里的标签不要删除」: 标签退役删除路 (span 纯展示, 删除只走
+    键盘「删除」键), 输入域翻真 <button> (div+role 扮演与三条豁免指令
+    退役); 同日「ui 重新设计要视觉对齐」: 样例列定宽 + 保存键满行 +
+    键盘侧距 16 与卡同竖线; 同日 v17 批 (用户点名「标题和输入框太近」
+    +「间隔, 空格, 删除, 清空, 收起, 都用符号表示」+「键盘把常用地点
+    的 panel 挡住了」): 末行控制键键面全符号 (含义小字照旧), 标题下
+    12px 气口, 垫高过渡期补滚分两把 (transitionend 补终位 —— 末端卡
+    不被键盘压住); 同日 v18 批 (用户点名「空格按钮去掉」「下面的几个
+    按钮都不需要文字」「除了 dot 还需要 _, - 等等」「删除功能只保留
+    backspace」): ␣/∅ 退役, 含义小字整行退役 (纯符号键), 分隔符补齐
+    、 - _ —— 末行定稿 · 、 - _ ⌫ ▼ 六键 6 列, 退光 = 回默认; 同日
+    v19 批 (用户报「改回默认了, 行程页没变回来」, 两层根因): 保存改
+    自动 —— 改动停 300ms 即落库 (收键盘/换页冲最后一把), 保存键整链
+    退役; 存好广播 ptpl:save, 行程/充电页打脏标记下次进页现拉; 垫高
+    --ptpl-kbh 挪到 body (fab 默认锚抬升要读, tesla-base); 同日 v20 批
+    (用户点名「inputbox 太窄了, 要跟 panel 一样宽」+「高度调低一点」):
+    button 外层是原子行内盒, display:flex 只改内层不拉伸 —— 输入域
+    width:100% 显式拉满卡内容区, 高 60→52 内衬 10→8。"""
     page = served_page(auth, "/tesla")
     for frag in ('data-view="settings-place-display"', 'id="ptpl-scroll"',
-                 "<h2>地点显示</h2>", "点标签可删掉",
+                 "<h2>地点显示</h2>",
                  'id="ptpl-card-trips"', 'id="ptpl-card-charging"',
                  'id="ptpl-card-places"',
                  'id="ptpl-field-trips"', 'id="ptpl-field-charging"',
@@ -305,9 +303,8 @@ def test_place_template_card_wiring(auth):
                  'id="ptpl-ex-trips"', 'id="ptpl-ex-charging"',
                  'id="ptpl-ex-places"',
                  'id="ptpl-kb"', 'id="ptpl-vars"', 'id="ptpl-acts"',
-                 'id="ptpl-save"', 'class="ptpl-vars"',
-                 "settings-place-display.js?v=1",
-                 "直辖市的省市算一个", "整条留空 = 默认显示"):
+                 '<button type="button" class="ptpl-field" id="ptpl-field-trips"',
+                 "settings-place-display.js?v=6"):
         assert frag in page, f"地点显示页缺少 {frag}"
     # 独立页住常用地点之后 (设置组里); 三张卡都在这个视图段里
     assert page.index('data-view="settings-places"') < \
@@ -315,20 +312,52 @@ def test_place_template_card_wiring(auth):
         page.index('id="ptpl-card-trips"') < \
         page.index('data-view="settings-tasks"')
     for gone in ('id="ptpl-preview"', 'id="ptpl-presets"', 'id="ptpl-seps"',
-                 'inputmode="none"', 'id="ptpl-trips"'):   # 文本框/速选/常驻预览退役
+                 'inputmode="none"', 'id="ptpl-trips"',   # 文本框/速选/常驻预览退役
+                 'class="ptpl-vars"', "点一下要改的卡片",   # 10-19 两段说明文字退役
+                 "没数据的部件自动留空",
+                 "$(`#ptpl-card-${k}`).appendChild(kb)",   # 10-19 键盘改底部悬浮, 搬家退役
+                 "还没有地名样例",                          # 例子只吃内置示例, 空态退役
+                 "ptplUnits[k].splice(Number(tag.dataset.i), 1)",   # 10-19 点标签退役删除路
+                 'role="button" aria-label="编辑行程',      # 输入域翻真 button, div 扮演退役
+                 ".ptpl-tag:active",                        # 标签纯展示, 按下回响随删
+                 '["空格", "间隔", " "]',                    # v17 末行键面换符号, 文字脸退役
+                 '"删除", "去末尾"', '"清空", "回默认"',
+                 '"收起", "关键盘"',
+                 '"␣", "间隔", " "',                        # v18 ␣ 空格键退役
+                 '"∅", "回默认", "clear"',                   # v18 ∅ 清空键退役 (删除只留 ⌫)
+                 '"⌫", "去末尾", "back"', '"▼", "关键盘", "close"',   # v18 含义小字退役, 三元组变二元
+                 'id="ptpl-save"',                          # v19 保存改自动, 保存键整链退役
+                 "地点显示已保存",                          # v19 保存成功 toast 随保存键退役
+                 "$(\"#ptpl-save\")"):
         assert gone not in page, f"键盘化中间态残党 {gone}"
     for frag in ('getJSON("/tesla/api/place-templates")',
                  '"/tesla/api/place-templates/preview"',
-                 "setTimeout(ptplPreview, 300)",
+                 "setTimeout(ptplSettle, 300)",   # v19 防抖一把两用: 落库 + 换例子
                  "PTPL_VARS", "PTPL_SEPS", "PTPL_ACTS",
                  "ptplParse", "ptplActivate", "ptplClose", "ptplChanged",
-                 "ptplUnits[k].splice(Number(tag.dataset.i), 1)",   # 点标签即删
-                 '"去末尾", "back"', '"回默认", "clear"',   # 动作键 (末行)
-                 '"关键盘", "close"',
-                 "$(`#ptpl-card-${k}`).appendChild(kb)",   # 键盘搬进编辑卡
+                 "ptplSettle",                      # v19 自动存 (存好广播消费页)
+                 'dispatchEvent(new Event("ptpl:save"))',
+                 "trTplStale", "chgTplStale",       # 消费页脏标记 (行程/充电)
+                 'addEventListener("ptpl:save"',
+                 "地点显示保存失败",                # v19 自动存只在失败时出声
+                 '<span class="ptpl-tag',          # 10-19 标签 span 纯展示
+                 '[["·", " · "], ["、", "、"], ["-", "-"], ["_", "_"]]',   # v18 分隔符四件 (dot 外补 、 - _)
+                 '"⌫", "back"', '"▼", "close"',   # v18 末行纯符号二元组 (含义小字退役)
+                 'scroll.addEventListener("transitionend", ptplPadLift)',  # v17 补滚第二把
+                 'if (ptplActive === k) lift()',   # (垫高过渡完补终位, 目标没换才补)
+                 'kb.classList.add("on")',      # 10-19 键盘底部滑入
+                 'document.body.style.setProperty("--ptpl-kbh"',   # v19 垫高挂 body (fab 抬升要读)
+                 'document.body.style.removeProperty("--ptpl-kbh"',
+                 'e.target.closest("#ptpl-kb")',   # 点键盘自己不收
                  "hide: ptplClose",                        # 换页收键盘
-                 "d.rows.length",                          # 例子区吃 rows
-                 "地点显示已保存",
+                 "d.rows.map",                            # 例子区吃 rows
+                 "min-width: 5em",             # 10-19 样例列定宽: 对照文字起笔齐平
+                 ".ptpl-card h2 { margin-bottom: 12px; }",   # v17 标题与输入域 12px 气口
+                 "#ptpl-acts { grid-template-columns: repeat(6, 1fr); }",  # v18 末行六键 6 列
+                 ".ptpl-key.sym { padding: 11px 2px; }",    # v18 单行键竖衬 (触摸高)
+                 ".ptpl-key.sym .ptpl-vlb { font-size: 19px; font-weight: 500; }",   # v17 符号键脸
+                 "width: 100%; min-height: 52px; padding: 8px 10px;",   # v20 拉满卡内容区 + 高 52
+                 "padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px))",  # 键盘侧距 16
                  "it.from_place || shortPlace(it.from_region",     # 行程卡
                  "it.from_place || gtrShortPlace(it.from_region",  # 分组明细卡
                  "if (it.place) return [it.place];"):              # 充电卡

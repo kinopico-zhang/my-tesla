@@ -58,13 +58,17 @@ def migrate_own_db() -> None:
     with own_engine().begin() as conn:
         # v: 高德地图样式 (设置页可换, 三页地图共用)
         _add_col(conn, "app_settings", "amap_style", "TEXT NOT NULL DEFAULT ''")
-        # v: 地图服务商 (2026-09-25 起只留高德, 列不再读写; 老库列留着)
+        # v: 地图服务商 (2026-12-16 复活: amap/baidu 二选一, 适配层批)
         _add_col(conn, "app_settings", "map_provider", "TEXT NOT NULL DEFAULT ''")
         # v: 高德 Web 服务 key (足迹道路拟合 / 地名 worker)
         _add_col(conn, "app_settings", "amap_web_key", "TEXT NOT NULL DEFAULT ''")
         # v: 历史道路首轮回填完成旗 (蒙版掀盖判据)
         _add_col(conn, "app_settings", "roads_initial_done",
                  "BOOLEAN NOT NULL DEFAULT 0")
+        # v: 百度两枚 AK (2026-12-16 适配层批: 浏览器端 + 服务端; SN 未启用
+        # 不存 sk; provider 复活用已有 map_provider 列零迁移)
+        for col in ("baidu_js_ak", "baidu_server_ak"):
+            _add_col(conn, "app_settings", col, "TEXT NOT NULL DEFAULT ''")
         # v: 推断层顶点区间 (可能走过, 虚线渲染)
         _add_col(conn, "drive_roads", "gaps", "VARCHAR NOT NULL DEFAULT '[]'")
         # v: 高德区划三列 (2026-10-14 地名高德化 v2) —— v1 老行补列默认空,

@@ -14,7 +14,7 @@ pts 平铺 WGS-84 [lng, lat, ...]; gaps 记推断层顶点闭区间 (前端虚�
 from pydantic import BaseModel, Field
 
 from . import roads_gcj
-from .roads_amap import AmapClient
+from .map_providers import MapRestClient
 from .roads_geom import (RoadPoint, bearing_deg, decimate_by_time,
                          douglas_peucker, dp_ranges, gap_threshold_km,
                          polyline_km, wgs_km)
@@ -107,7 +107,7 @@ def _sane(got: list[tuple[float, float]],
 
 
 def _fit_segment(seg: list[RoadPoint], threshold_km: float,
-                 client: AmapClient) -> list[tuple[float, float]]:
+                 client: MapRestClient) -> list[tuple[float, float]]:
     """一个连续段 → 顶点列表 (全证实层)。抓路失败 / sane 窗口出窗 / 输出
     内部跳档, 一律用段内原始轨迹补 —— GPS 为凭, 仍是「走过」(实线进
     计数); 真没数据的断链不在这层 (段间, fit_drive 推断)。"""
@@ -155,7 +155,7 @@ def _pack(status: str, final: list[tuple[float, float]], err: str,
 
 
 def fit_drive(points: list[RoadPoint], km_expected: float,
-              client: AmapClient) -> FitResult:
+              client: MapRestClient) -> FitResult:
     """一段行程 → 拟合到实际道路的折线 (全管线, 见模块 docstring)。"""
     dec = decimate_by_time(points)
     if len(points) < 2 or len(dec) < 2:   # 原始不足两点 / 抽稀后只剩首尾一点

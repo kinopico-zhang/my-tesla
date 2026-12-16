@@ -52,13 +52,19 @@
 :root { --bar-h: 44px; }
 :root { --bar-clear: calc(var(--bar-h) + 20px + env(safe-area-inset-bottom)); }
 body.no-bar { --bar-clear: calc(env(safe-area-inset-bottom) + 10px); }
-/* z 阶梯 (单壳全层共用): 内容 1-3 · 下拉刷新提示 6 · 筛选条/菜单键 50 ·
-   多选条 55 · 筛选弹层 85 · sheet 背景板 90/弹层 91 · 抽屉蒙版 95/抽屉 96 ·
-   充电弹层 100 · 回放全屏 110 · alert 120 · toast 130 */
+/* z 阶梯 (单壳全层共用): 内容 1-3 · 下拉刷新提示 6 · 筛选条 50 ·
+   多选条 55 · 筛选弹层 85 · sheet 背景板 90/弹层 91 · 充电弹层 100 ·
+   回放全屏 110 · alert 120 · 抽屉蒙版 126/抽屉 127 · toast 130 ·
+   菜单键 140。2026-10-19 用户点名「设置菜单按钮要全局顶层, 不能被其他
+   组件遮挡」: 菜单键顶到全场最高; 抽屉随之从 95/96 抬到 126/127 —— 键
+   压在充电弹层/回放/alert 上也点得开, 点开的抽屉就得盖过它们 (底下弹层
+   从蒙版透出来是景深, 不是残影); toast 仍压抽屉 (瞬态状态条, 谁开着都
+   照常飘)。 */
 :root { --z-content: 3; --z-ptr: 6; --z-bar: 50; --z-selbar: 55;
         --z-fb-pop: 85; --z-sheet-bd: 90; --z-sheet: 91;
-        --z-drawer-mask: 95; --z-drawer: 96; --z-chg-sheet: 100;
-        --z-playback: 110; --z-alert: 120; --z-toast: 130; }
+        --z-chg-sheet: 100; --z-playback: 110; --z-alert: 120;
+        --z-drawer-mask: 126; --z-drawer: 127; --z-toast: 130;
+        --z-fab: 140; }
 /* 弹层可拖区 (tesla-sheet-drag 绑定的把手/信息区): 掐原生手势防劫持,
    拖动不选字 (与 .grab 同款保险) */
 .sheet-drag { touch-action: none; -webkit-user-select: none; user-select: none; }
@@ -230,19 +236,28 @@ main {
    Safari 左缘右划是系统后退手势, 边缘呼出抽屉在 Safari 用不了 —— 独立
    悬浮键兜底, 任何视图常驻 (点击开抽屉, 接线在 tesla-drawer)。刻意不进
    #bar-row 也不动 no-chips/no-bar 几何 (用户口径: 全局悬浮, 不改变任何
-   现有控件布局): fixed 挂左下角 (2026-10-12 用户点名放左边; 键本就在
-   左缘呼出带里, 从键上起手右划照旧开抽屉 —— 手势/点击两条路不打架),
-   层序 --z-bar —— 筛选弹层/抽屉蒙版/全屏弹层都在它上面。菜单开着时藏键
-   (用户点名): 抽屉挂 on 即 display:none —— 蒙版半透明, 不藏会从蒙版底下
-   透出来。底距恒定不走 --bar-clear (2026-10-12 晚用户点名「位置忽上忽
-   下, 不是全局固定」): no-bar 视图曾把 --bar-clear 砍到安全区, 地图双页
+   现有控件布局): fixed 挂左下角 (2026-10-12 用户点名放左边)。菜单开着时
+   藏键 (用户点名): 抽屉挂 on 即 display:none —— 蒙版半透明, 不藏会从蒙版
+   底下透出来。底距恒定不走 --bar-clear (2026-10-12 晚用户点名「位置忽上
+   忽下, 不是全局固定」): no-bar 视图曾把 --bar-clear 砍到安全区, 地图双页
    又曾让位抬 130 —— 三档高度。现在恒取「屏底条那档」(条视图分毫不动,
    其余视图一律同高); 地图双页改为图例/回放日期挪画布右上 (map-canvas/
-   chargemap-map), 左下留给恒定键, 不再按视图挪键。 */
+   chargemap-map), 左下留给恒定键, 不再按视图挪键。
+   2026-10-19 用户点名「拖动设置菜单按钮, 可以移动位置」: 键可拖动换位
+   (拖过 8px 跟手, 松手记 localStorage; 拖动态 .drag 抬起一档), 轻点照
+   旧开抽屉 —— 从键上起手的触摸归键 (touch-action: none, 左缘右划呼出
+   让位), 原先「从键上起手右划照旧开抽屉」退役。
+   2026-10-19 用户点名「要全局顶层, 不能被其他组件遮挡」: 层序 --z-fab
+   (全场最高, 充电弹层/回放/alert/toast 全在下面 —— 任何界面都能随时呼
+   出菜单)。地点显示键盘开时默认锚抬到键盘上方 (键盘 z 85, 不抬会盖键;
+   --ptpl-kbh 由 settings-place-display 挂 body); 拖过位的键不受抬升
+   (inline top/bottom:auto 顶着) —— 钉在哪是用户自己选的。bottom 走
+   .3s 过渡: 键随键盘滑上滑下, 不闪跳 (只影响默认锚, 拖动是 inline
+   top 不经此路)。 */
 #menu-fab {
   position: fixed; left: 14px;
   bottom: calc(var(--bar-h) + 32px + env(safe-area-inset-bottom));
-  z-index: var(--z-bar);
+  z-index: var(--z-fab);
   width: var(--bar-h); height: var(--bar-h); border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
   color: var(--ink-1);
@@ -252,9 +267,17 @@ main {
   border: 1px solid var(--hairline);
   box-shadow: 0 8px 24px rgba(0,0,0,.45);
   transform: translateZ(0);   /* 自家合成层: 邻居层动起来时防复印 */
+  transition: bottom .3s var(--ease-ios);   /* 键盘开合随 --ptpl-kbh 滑 */
+  touch-action: none;         /* 拖动换位: 起手全给键, 不给系统滚动手势 */
 }
 #menu-fab:active { transform: translateZ(0) scale(.92); }
+#menu-fab.drag { transform: translateZ(0) scale(1.06); }   /* 拖动态: 抬起一档, 按下回响让位 */
 body:has(#drawer.on) #menu-fab { display: none; }   /* 菜单开着: 藏键 */
+/* 地点显示键盘开着: 默认锚抬到键盘上方 (拖过位的键 inline 顶掉 bottom,
+   不吃这条); 键盘滑出/收走时 --ptpl-kbh 挂/摘在 body 上 */
+body:has(#ptpl-kb.on) #menu-fab {
+  bottom: calc(var(--ptpl-kbh, 0px) + 16px);
+}
 
 /* ---------- 层运动反制 (frosted-ghost) ----------
    层动起来时变换层会从 fixed+磨砂件 (筛选条/悬浮菜单键/抽屉) 底下扫过

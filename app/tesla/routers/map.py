@@ -9,9 +9,9 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from ... import database
-from .. import (place_worker, repository, roads_worker, settings_store,
-                tracks_cache)
-from ..roads_amap import AmapClient, AmapError, AmapQuota
+from .. import (map_providers, place_worker, repository, roads_worker,
+                settings_map_store, settings_store, tracks_cache)
+from ..roads_amap import AmapError, AmapQuota
 from ..roads_fit import ROAD_FIT_V
 from ..schemas import (AmapConfig, AmapKeyTest, AmapKeyTestIn, MapManifest,
                        MapSummary, RoadStreamRow, RoadsStatus)
@@ -28,11 +28,15 @@ STREAM_MAX_IDS = 200   # stream 单次最多条数 (客户端 ~50 一批)
 
 @mapapi.get("/config")
 def map_config(own: Session = Depends(database.get_own_db)) -> AmapConfig:
-    """地图前端配置: 高德 Key 与安全码; 设置页可改 (存自有库),
-    未设回落 env; 每次现读, 改完刷新页面即生效。地图样式已退役
-    (2026-10-05「不允许用户选择」), 固定幻影黑住前端适配层。"""
-    key, code = settings_store.amap_values(own)
-    return AmapConfig(amap_key=key, security_code=code)
+    """地图前端配置: 服务商 (2026-12-16 复活, 高德/百度二选一) + 高德
+    Key/安全码 + 百度浏览器端 AK; 设置页可改 (存自有库, env 不是通道),
+    每次现读, 改完刷新页面即生效。地图样式已退役 (2026-10-05「不允许
+    用户选择」), 固定幻影黑住前端引擎层。"""
+    key, code = settings_map_store.amap_values(own)
+    js_ak, _server = settings_map_store.baidu_values(own)
+    return AmapConfig(amap_key=key, security_code=code,
+                      provider=map_providers.active(own),
+                      baidu_js_ak=js_ak)
 
 
 @mapapi.get("/summary")
@@ -111,15 +115,23 @@ def map_web_key_test(payload: AmapKeyTestIn | None = None,
     现值), 打一次逆地理回真伪 —— 前端测的正是框里刚填的那把, 通过才解锁
     保存, 错 Key 存不进去。配额/并发限流只发生在有效 Key 上 (无效 Key 高德
     回 10001), 报「有效但限流」不算失败; 网络不通是真伪未知, 算不过。"""
+    provider = map_providers.normalize(
+        payload.provider if payload and payload.provider.strip() else
+        map_providers.active(own))
     key = (payload.key.strip() if payload and payload.key.strip()
-           else settings_store.amap_web_key_value(own))
+           else map_providers.server_key(own, provider))
     if not key:
-        return AmapKeyTest(ok=False, detail="还没填 Web 服务 Key")
-    client = AmapClient(key, timeout=8.0)   # 钮上的等待上限 (worker 是 20s)
+        return AmapKeyTest(
+            ok=False,
+            detail=f"还没填{map_providers.provider_name(provider)}的服务端 Key")
+    client = map_providers.make_client(provider, key, timeout=8.0)   # 钮 8s
     try:
-        client.regeo(114.05, 22.55)         # 深圳市民中心 (客户端内换 GCJ-02)
+        client.regeo(114.05, 22.55)         # 深圳市民中心 (客户端内换坐标系)
     except AmapQuota as exc:
-        return AmapKeyTest(ok=True, detail=f"Key 有效, 但高德限流/配额: {exc}")
+        return AmapKeyTest(
+            ok=True,
+            detail=f"Key 有效, 但{map_providers.provider_name(provider)}"
+                   f"限流/配额: {exc}")
     except AmapError as exc:
         return AmapKeyTest(ok=False, detail=str(exc))
     except httpx.HTTPError as exc:          # 连不上/超时: Key 真伪未知

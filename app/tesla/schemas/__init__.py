@@ -31,7 +31,7 @@ from .map_schemas import (
     MapManifest,
     MapManifestTrack,
     MapSummary,
-    MapTrack,
+    MapTrackMeta,
     RoadStreamRow,
     RoadsStatus,
 )
@@ -98,7 +98,7 @@ __all__ = [
     "GroupTripRow",
     "GroupTripsPage", "LiveStatus", "LocationStat",
     "MapManifest", "MapManifestTrack",
-    "MapSummary", "MapTrack", "MergedTrack", "MonthlyStat", "PlaceAliasUpdate",
+    "MapSummary", "MapTrackMeta", "MergedTrack", "MonthlyStat", "PlaceAliasUpdate",
     "PlaceHideUpdate", "PlaceTplExample", "PlaceTplPreview", "PlaceTplState",
     "PlaceTplUpdate",
     "RegionNode", "RoadStreamRow", "RoadsStatus",

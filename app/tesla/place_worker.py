@@ -20,16 +20,13 @@ from . import roads_amap
 from .place_naming import place_fields, pick_place_name
 from .repository.place_names import (all_address_coords, done_address_ids,
                                      place_name_row, save_place_name)
-from .roads_amap_wire import AddressComponent
-from .settings_store import amap_web_key_value
+from . import map_providers
 
 PLACE_NAME_V = 4          # v4 = v3 组件随行 + {推荐} 换源 formatted_address
 #                          (v3 误接腾讯位置服务的 formatted_addresses.recommend,
 #                          高德 v3 regeo 活探针实证从不返回) + 应答原文截长
 #                          8000→65535 (pois 长的应答 8000 切掉尾部字段); bump
 #                          全量重查补齐这两样, 取名/区划/组件口径没变)
-CALL_CAP_PER_DAY = 3000   # 自记账日上限 (官方个人 5000, 留余量)
-THROTTLE_S = 0.4          # 相邻 REST 调用最小间隔
 IDLE_SLEEP_S = 60         # 空转轮询 (无 key / 无待办)
 PEAK_DELAY_S = 150        # 启动错峰: 预热线程与 roads worker (90s) 先跑
 ROUND_MAX = 100           # 每轮最多处理地址数 (再查待办, 不长占库)
@@ -113,14 +110,15 @@ def _seconds_to_midnight() -> float:
 
 def _round(tesla_factory: sessionmaker[Session],
            own_factory: sessionmaker[Session]) -> tuple[bool, float]:
-    """一轮: 读 key → 拉待办地址 → 逐址问高德落库。返回 (有无进展, 歇秒)。"""
+    """一轮: 读服务商 + key → 拉待办地址 → 逐址逆地理落库。返回 (进展, 歇秒)。"""
     with own_factory() as own:
-        key = amap_web_key_value(own)
+        provider = map_providers.active(own)
+        key = map_providers.server_key(own, provider)
         if not key:
             return False, 0.0
         done = done_address_ids(own, PLACE_NAME_V)
     _roll_day()
-    if _State.calls_today >= CALL_CAP_PER_DAY:
+    if _State.calls_today >= map_providers.day_cap(provider, "places"):
         return False, _seconds_to_midnight()
     with tesla_factory() as session:
         pending = [(i, lat, lng) for i, lat, lng in all_address_coords(session)
@@ -128,7 +126,8 @@ def _round(tesla_factory: sessionmaker[Session],
     if not pending:
         return False, 0.0
     progressed = False
-    client = roads_amap.AmapClient(key, min_interval=THROTTLE_S)
+    client = map_providers.make_client(
+        provider, key, min_interval=map_providers.throttle(provider))
     try:
         for addr_id, lat, lng in pending:
             if _State.stop.is_set():
@@ -149,13 +148,14 @@ def _round(tesla_factory: sessionmaker[Session],
                 continue
             name = pick_place_name(geo) if geo else ""
             status = "ok" if name else "skip"
-            comp = geo.address if geo else AddressComponent()  # 境外/失败 → 空
             fields = place_fields(geo)   # v3 结构化组件 (境外/失败全空)
-            with own_factory() as own:
+            with own_factory() as own:   # 省市区从 geo 直取 (境外/失败 → 空)
                 save_place_name(own, place_name_row(
                     addr_id, status, PLACE_NAME_V, name,
-                    province=comp.province, city=comp.city,
-                    district=comp.district, fields=fields))
+                    province=geo.address.province if geo else "",
+                    city=geo.address.city if geo else "",
+                    district=geo.address.district if geo else "",
+                    fields=fields))
             progressed = True
             print(f"[places] {addr_id} {status} {name}", file=sys.stderr)
     finally:

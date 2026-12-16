@@ -1,9 +1,10 @@
-"""运行时设置 (自有库): 设置页可改; TeslaMate 未设字段回落 env, 高德
-Key 只认设置页 (存库, 不走 env)。
+"""运行时设置 (自有库): 设置页可改; TeslaMate 未设字段回落 env, 地图
+凭据域 (高德三件 + 百度两件 + 服务商开关) 拆去 settings_map_store
+(2026-12-16 适配层批, 200 行帽), 这里留 TeslaMate 连接与杂项。
 驾驶员 CRUD 在 drivers_store (拆模块)。
 
 TeslaMate 连接改动会换引擎重连 (database.rebuild_engine) 并实测 SELECT 1,
-连不上整体回滚 (设置与引擎都退回旧值); 高德 Key 即时生效 (map config
+连不上整体回滚 (设置与引擎都退回旧值); Key 即时生效 (map config
 端点每次现读)。密码/Key 只存不回显: GET 打码, 前端留空 = 保持现值。
 """
 import os
@@ -13,43 +14,23 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from .. import database
-from .models import AppSetting
-from .schemas import (AmapSettings, SettingsState, SettingsUpdate,
-                      TeslaMateSettings, TmdbTestIn)
+from .schemas import (SettingsState, SettingsUpdate, TeslaMateSettings,
+                      TmdbTestIn)
+from .settings_map_store import (MAP_FIELDS, _row, map_state,
+                                  map_step_missing, save_map_fields)
 
-_FIELDS = ("tmdb_host", "tmdb_port", "tmdb_user", "tmdb_password", "tmdb_name",
-           "amap_key", "amap_security_code", "amap_web_key")
+_FIELDS = ("tmdb_host", "tmdb_port", "tmdb_user", "tmdb_password", "tmdb_name")
 
 
 class EngineError(RuntimeError):
     """新 TeslaMate 连接验证失败 (调用方转 400; 已整体回滚, 服务未中断)。"""
 
 
-# 地图服务商 (2026-09-25 用户点名「地图只保留高德」, 可切换的 OSM 官方源/
-# dhuar 国内镜像整链退役): DB 的 map_provider 列保留但不再读写 (迁移测试
-# 仍盖着加列路径), 读方一律当高德。
-
+# 地图服务商开关与凭据: settings_map_store (2026-12-16 适配层批)。
 # 地图样式 (2026-10-05 用户点名「地图样式选择去掉, 不允许用户选择」整链
 # 退役): DB 的 amap_style 列同样保留但不再读写, 样式固定幻影黑 (dark) ——
 # 底色纯黑 (#111) 与 App 深灰 UI 最协调, 常量住前端适配层
 # (tesla-map-adapter.js)。
-
-
-def _row(own: Session) -> AppSetting:
-    """取设置行 (没有就建, 恒单行 id=1)。"""
-    row = own.get(AppSetting, 1)
-    if row is None:
-        row = AppSetting(id=1)
-        own.add(row)
-        own.commit()
-    return row
-
-
-def _masked(value: str) -> str:
-    """半遮回显 (ab12****yz89): 识别够了, 完整值不外泄。"""
-    if not value:
-        return ""
-    return f"{value[:4]}****{value[-4:]}" if len(value) > 8 else "****"
 
 
 def effective_tmdb(own: Session) -> database.DbConnectValues:
@@ -103,19 +84,6 @@ def test_tmdb(own: Session, body: TmdbTestIn) -> tuple[bool, str]:
     return True, "正常"
 
 
-def amap_values(own: Session) -> tuple[str | None, str | None]:
-    """高德 Key 现值 (只认设置页存的): map config 端点每次现读, 改完即生效。"""
-    row = _row(own)
-    return (row.amap_key or None, row.amap_security_code or None)
-
-
-def amap_web_key_value(own: Session) -> str:
-    """高德 Web 服务 key 现值 (只认设置页存的): 足迹道路拟合 worker 每轮
-    现读, 换 key 不用重启。与 JS 端 Key 分开 —— 纠偏/规划是服务端 REST,
-    要 Web 服务类型的 key (个人实名认证后 1 万次/天)。"""
-    return _row(own).amap_web_key or ""
-
-
 def roads_initial_done_value(own: Session) -> bool:
     """历史道路首轮回填是否已完成 (含放弃收尾): worker 清空待办时置旗。
     足迹地图的「正在构造数据」蒙版靠它掀盖 —— 只盖首回大批量回填,
@@ -143,31 +111,28 @@ def wizard_missing(own: Session) -> list[str]:
     """首启引导 (三步版) 还差的配置步: "teslamate" / "amap"。
 
     判据与设置页同源: 连接看现值拼不拼得出明确指向 (设置行 > env > docker
-    容器定位, 哪来的都算配过 —— 能连上就是配过); 高德两把 Key 都只认
-    设置行, Web 服务 Key 2026-10-10 起也必填 (足迹道路拟合要用, 缺一把
-    都算地图步没配完)。引导页与应用页的门都问它: 全配齐之前 /tesla 一律
-    302 回 /setup (2026-10-09 用户点名「向导不允许跳过, 必须都配置了才能
-    进入 app」)。"""
+    容器定位, 哪来的都算配过 —— 能连上就是配过); 地图步判据住
+    settings_map_store.map_step_missing (当前服务商两把 Key 齐; 批 4 前
+    表单只有高德字段, 判据先锁高德口径保证向导总能配齐过关)。引导页与
+    应用页的门都问它: 全配齐之前 /tesla 一律 302 回 /setup (2026-10-09
+    用户点名「向导不允许跳过, 必须都配置了才能进入 app」)。"""
     missing: list[str] = []
     if not effective_tmdb(own).host:
         missing.append("teslamate")
-    if not amap_values(own)[0] or not amap_web_key_value(own):
+    if map_step_missing(own):
         missing.append("amap")
     return missing
 
 
 def settings_state(own: Session) -> SettingsState:
-    """设置页状态: 各字段现值 (TeslaMate 回落 env), 秘密只报打码。"""
+    """设置页状态: 各字段现值 (TeslaMate 回落 env), 秘密只报打码
+    (地图域打码形状住 settings_map_store.map_state)。"""
     eff = effective_tmdb(own)
-    row = _row(own)
     return SettingsState(
         tmdb=TeslaMateSettings(
             host=eff.host, port=eff.port, user=eff.user,
             name=eff.name, password_set=bool(eff.password)),
-        amap=AmapSettings(
-            key_masked=_masked(row.amap_key),
-            security_code_masked=_masked(row.amap_security_code),
-            web_key_masked=_masked(row.amap_web_key)))
+        amap=map_state(own))
 
 
 def save_settings(own: Session, body: SettingsUpdate) -> tuple[SettingsState, bool]:
@@ -178,6 +143,9 @@ def save_settings(own: Session, body: SettingsUpdate) -> tuple[SettingsState, bo
     row = _row(own)
     old_url = database.build_db_url(effective_tmdb(own))
     old_values = {f: getattr(row, f) for f in _FIELDS}
+    old_values.update({f: getattr(row, f) for f in MAP_FIELDS})
+    save_map_fields(own, body)   # 地图域先落 (provider 脏值在动引擎前拒)
+    row = _row(own)
     for field in _FIELDS:
         value = getattr(body, field).strip()
         if value:

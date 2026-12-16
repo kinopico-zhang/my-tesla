@@ -102,6 +102,8 @@ async function chgRefetch() {
 
 /* ============================ 首启与生命周期 ============================ */
 let chgBooted = false;
+let chgTplStale = false;   // 模板存好了 (设置页发 ptpl:save): 已画的卡是旧模板渲染的
+addEventListener("ptpl:save", () => { chgTplStale = true; });
 function chgBoot() {   // 首次进视图: 地点树异步拉 (失败不阻塞) + 首屏列表
   chgBooted = true;
   chgFetchRegions();
@@ -115,8 +117,10 @@ bindGestures(chgScroll, { drawer: true, ptr: true, onRefresh: chgRefetch });
 registerView("charging", {
   title: "充电记录",
   el: $("#view-charging"),
+  /* 旗标进页即消费 (同 trips: 首启现拉, 不留旗标过夜) */
   show() {
-    if (!chgBooted) chgBoot();
+    if (!chgBooted) { chgTplStale = false; chgBoot(); }
+    else if (chgTplStale) { chgTplStale = false; chgRefetch(); }
     chgPager.start();
   },
   hide() { chgPager.stop(); },

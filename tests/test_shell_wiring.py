@@ -100,12 +100,14 @@ def test_top_clear_band(auth):
 
 
 def test_z_ladder(auth):
-    """z 阶梯 (自定义属性): 内容 < 筛选条/菜单键 < 筛选弹层 < 抽屉 < 充电
-    弹层 < alert < toast。"""
+    """z 阶梯 (自定义属性): 内容 < 筛选条 < 筛选弹层 < 充电弹层 < alert <
+    抽屉 < toast < 菜单键 (2026-10-19 用户点名「设置菜单按钮要全局顶层,
+    不能被其他组件遮挡」: 键全场最高, 抽屉随之抬到 alert 上 —— 键压着
+    弹层也点得开, 点开的抽屉得盖过它们)。"""
     page = served_page(auth, SHELL)
-    for token in ("--z-bar: 50", "--z-fb-pop: 85", "--z-drawer-mask: 95",
-                  "--z-drawer: 96", "--z-chg-sheet: 100",
-                  "--z-alert: 120", "--z-toast: 130"):
+    for token in ("--z-bar: 50", "--z-fb-pop: 85", "--z-chg-sheet: 100",
+                  "--z-alert: 120", "--z-drawer-mask: 126",
+                  "--z-drawer: 127", "--z-toast: 130", "--z-fab: 140"):
         assert token in page, f"z 阶梯缺 {token}"
 
 

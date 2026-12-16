@@ -9,7 +9,7 @@
 from sqlalchemy.orm import Session
 
 from .schemas import PlaceTplState, PlaceTplUpdate
-from .settings_store import _row
+from .settings_map_store import _row
 
 
 def place_tpl_values(own: Session) -> tuple[str, str, str]:

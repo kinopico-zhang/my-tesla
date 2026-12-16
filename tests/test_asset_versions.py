@@ -16,6 +16,16 @@ def test_guard_assets_versioned_on_shell(auth):
     #     仲裁窗口内改祖先样式会掐死原生滚动起手 (左滑不动实报)
     for ref, v in (("js/tesla-viewport.js", 4), ("js/tesla-sheet-drag.js", 5),
                    ("js/view/charging-detail.js", 16),  # v16: Esc 一层一关 (v15 统计区三格)
+                   ("js/view/charging-cost.js", 6),    # v6: 聚焦同步进手势链 (车机键盘才肯弹)
+                   ("js/view/settings-place-display.js", 6),  # v6: 保存改自动 (停 300ms 落库 + 收键盘/
+                                                         #   换页冲最后一把, 保存键退役) + 存好广播
+                                                         #   ptpl:save + 垫高 --ptpl-kbh 挪 body;
+                                                         #   v5: 末行定稿 · 、 - _ ⌫ ▼ 六键 (␣/∅/
+                                                         #   含义小字退役, 纯符号二元组);
+                                                         #   v4: 符号脸 + 补滚两把 (transitionend,
+                                                         #   末端卡不被键盘压);
+                                                         #   v3: 点标签退役删除路 (span 纯展示);
+                                                         #   v2: 键盘底部悬浮 + 例子只吃内置示例
                    ("css/tesla-charging-sheet.css", 12),  # v11: 总价一格 + 充电时间格; v10: pill 最右
                    ("css/tesla-trips-sheet.css", 40),    # v39: 曲线令牌采用 (ios, #sheet);
                                                  #   v38: 顶置 toast 副本拆净 (base 单源);
@@ -157,7 +167,12 @@ def test_guard_assets_versioned_on_shell(auth):
                    # 3.3.0 定稿: 左抽屉纯导航回归 (tab-dock 草稿整链撤); 车辆
                    # 选择住抽屉顶, 时间筛选整个下线 (全局 chips 退役), 账号
                    # 卡进设置页
-                   ("css/tesla-base.css", 18),          # v18: #task-list 进
+                   ("css/tesla-base.css", 20),          # v20: 菜单键全局顶层 (--z-fab 140, 键盘开时
+                                                         #   默认锚抬到 --ptpl-kbh 上方; 抽屉随抬
+                                                         #   126/127 盖住弹层); v19: #menu-fab 拖动换位
+                                                         #   (touch-action none
+                                                         #   + .drag 抬起一档);
+                                                         #   v18: #task-list 进
                                                          #   rise 容器清单 (任务卡
                                                          #   够不着 .view-scroll >
                                                          #   .card 那条);
@@ -196,7 +211,22 @@ def test_guard_assets_versioned_on_shell(auth):
                    ("css/tesla-pull-refresh.css", 3),   # v3: 曲线令牌采用 (ios); v1-2 历史漏钉, 本批补上
                    ("css/tesla-filter-bar.css", 6),     # 菜单圆键退役 (#menu-key 拆净,
                                                          # #bar-row.no-chips 整条收起)
-                   ("css/tesla-settings.css", 34),      # v34: 地点显示独立页 tag 卡 (.ptpl-card/.ptpl-field/.ptpl-tag/.ptpl-ex);
+                   ("css/tesla-settings.css", 41),      # v41: ptpl v20 批 (输入域 width:100% 拉满卡
+                                                         #   内容区 + 高 52/衬 8);
+                                                         #   v40: ptpl v19 批 (保存键规则随保存退役 +
+                                                         #   输入域高 60/衬 10);
+                                                         #   v39: ptpl v18 批 (末行 6 列栅格 + 单行键
+                                                         #   竖衬 .ptpl-key.sym padding 11px);
+                                                         #   v38: ptpl v17 批 (标题下 12px 气口 +
+                                                         #   符号键脸 .ptpl-key.sym 19px);
+                                                         #   v37: ptpl 对齐批 (样例列定宽 5em + 保存键
+                                                         #   满行 margin 16 + 键盘侧距 16;
+                                                         #   标签 span 化拆 :active/cursor);
+                                                         #   v36: ptpl 键盘 fixed 列底悬浮 (拆搬进卡那套);
+                                                         #   v35: 两段说明文字退役 (.ptpl-vars 死规则拆);
+                                                         #   v34: 地点显示独立页 tag 卡
+                                                         #       (.ptpl-card/.ptpl-field/
+                                                         #        .ptpl-tag/.ptpl-ex);
                                                          #   v33: 键盘面板 (.ptpl-kb/.ptpl-key);
                                                          #   v30: 后台任务卡 (进度条/状态行/重启钮);
                                                          #   v28: 曲线令牌采用 (ios + swipe);
@@ -235,7 +265,10 @@ def test_guard_assets_versioned_on_shell(auth):
                                                          #   补进族规则 (v8: 左缘边条 40px)
                    ("js/tesla-navigation.js", 4),       # v4: 足迹地图闸 (navigate 拦旁路);
                                                          #   v3: 视图直挂 hidden + 冷启首跳藏净
-                   ("js/tesla-drawer.js", 15),          # v15: 设置组加地点显示行 (拆独立页
+                   ("js/tesla-drawer.js", 16),          # v16: 悬浮键拖动换位 (bindFabDrag +
+                                                         #   localStorage 记位, 左缘呼出
+                                                         #   让位 #menu-fab);
+                                                         #   v15: 设置组加地点显示行 (拆独立页
                                                          #   入口; 10-18 批改了内容漏升号,
                                                          #   浏览器 immutable 缓存吃旧菜单
                                                          #   「8500 看不见新设置」即此);
@@ -321,7 +354,8 @@ def test_guard_assets_versioned_on_shell(auth):
                    ("js/view/map-build-mask.js", 1),    # v1: 首回构造蒙版 (新建, roads/status 轮询)
                    ("js/view/chargemap-heatmap.js", 5), # v5: 图例极值/汇总三数/热力归一随视野算
                                                          # (视野内最大恒红端) + 图例搬画布内左下角
-                   ("js/view/charging-cards.js", 12),   # v11: Tesla 字标改附加标 (快/慢充 pill 旁并排)
+                   ("js/view/charging-cards.js", 13),   # v13: ptpl:save 打脏标记, 下次进页现拉;
+                                                          #   v11: Tesla 字标改附加标 (快/慢充 pill 旁并排)
                                                           # v12: pill 换回最右 (卡右上角), 字标居其左
                                                           # + tesla-common v5: TESLA_MARK 字标常量在此
                    ("js/view/groups-page.js", 9),       # v9: 破缓存批 (见上);
@@ -337,7 +371,8 @@ def test_guard_assets_versioned_on_shell(auth):
                                                           # v3: 破缓存批; v2: 整行可点
                                                           #   (v1 只有钮可点, 用户报「item 点不了」)
                    ("js/view/changelog-view.js", 4),    # bindGestures 回 drawer
-                   ("js/view/trips-list-page.js", 8),   # v8: 起终点模板渲染优先 (from_place/
+                   ("js/view/trips-list-page.js", 9),   # v9: ptpl:save 打脏标记, 下次进页现拉;
+                                                        #   v8: 起终点模板渲染优先 (from_place/
                                                         #   to_place); v7: bindGestures 回 drawer
                    ("js/view/chargemap-time-filters.js", 10),  # v10: 屏缘缝条 (v9: ptrMove 整视图;
                                                                # v8: 度量档搬页内 pills mini-seg,

@@ -14,6 +14,10 @@
 // 任意位置右划」: bindDrawerEdge 壳级统一入口 (document 捕获段挂一遍,
 // 任何表面左缘 40px 内右拖都开抽屉; 视图滚动器的 drawer 支线让出左缘带,
 // 地图页左缘条/缝条照旧自己认, 详见 bindDrawerEdge 头注)。
+// 2026-10-19 用户点名「拖动设置菜单按钮, 可以移动位置」: 悬浮键可拖动
+// 换位 (指针捕获, 拖过 slop 跟手, 松手记 localStorage, 轻点照旧开抽屉)
+// —— 从键上起手的触摸归键, 左缘右划呼出让位 (bindDrawerEdge 跳过名单
+// 收 #menu-fab, 原先「从键上右划照旧开抽屉」退役)。
 "use strict";
 /* global $, layerMotion, VIEWS, navigate, closeFbPop, bindSheetSettle,
           GESTURE_SLOP, getJSON */
@@ -169,6 +173,80 @@ function bindDrawerDrag() {
   });
 }
 
+/* ---------- 悬浮键拖动换位 (2026-10-19 用户点名「拖动设置菜单按钮, 可以
+   移动位置」) ----------
+   按住拖到哪就钉在哪, 松手记 localStorage (tesla.fabPos), 换页/重开都
+   在; 拖不过 GESTURE_SLOP = 轻点, 照旧开抽屉。坐标存 #shell 列内 px:
+   fixed 的包含块是列 (translateZ 造的, 手机上列=屏), 手机/大屏两套环境
+   同一坐标空间; 起手回放与拖动中都收口在列内 (出界钳回)。拖完松手那一
+   拍的 click 是手势尾声 (指针捕获改道), fabDragged 拦一道不开抽屉,
+   下次按下清零。指针捕获起手就抓 (触摸本有隐式捕获, 鼠标没有 —— 不抓
+   的话第一下挪快一点就脱靶拖不起来), slop 判定同 bindDrawerDrag。 */
+const FAB_STORE = "tesla.fabPos";
+let fabPos = null;          // 自定义位 [x, y] (列内 px); null = 默认锚没动过
+let fabDragged = false;     // 刚拖完的 click 拦截位 (下一拍 pointerdown 清零)
+
+function fabApply(x, y) {   // 列内坐标收口 + 钉上 (left/top 顶掉默认的 left/bottom)
+  const fab = $("#menu-fab"), cb = $("#shell").getBoundingClientRect();
+  x = Math.min(Math.max(x, 0), cb.width - fab.offsetWidth);
+  y = Math.min(Math.max(y, 0), cb.height - fab.offsetHeight);
+  fab.style.left = `${x}px`;
+  fab.style.top = `${y}px`;
+  fab.style.bottom = "auto";
+  return [x, y];
+}
+
+function fabRestore() {     // 起手: 记过位就钉回 (列内收口, 换环境也不出界)
+  try {
+    const p = JSON.parse(localStorage.getItem(FAB_STORE) || "null");
+    if (Array.isArray(p) && p.length === 2 && p.every(n => typeof n === "number"))
+      fabPos = fabApply(p[0], p[1]);
+  } catch (_err) { /* 坏值/私隐模式: 留在默认锚 */ }
+}
+
+function bindFabDrag() {
+  const fab = $("#menu-fab");
+  let pid = -1, sx = 0, sy = 0, ox = 0, oy = 0, dragging = false;
+  fab.addEventListener("pointerdown", e => {
+    fabDragged = false;                               // 新一拍: 拦截位清零
+    if (pid !== -1) return;
+    pid = e.pointerId; sx = e.clientX; sy = e.clientY;
+    const r = fab.getBoundingClientRect(), cb = $("#shell").getBoundingClientRect();
+    ox = r.left - cb.left; oy = r.top - cb.top;       // 起手时键在列内的位
+    dragging = false;
+    // 起手即捕获: 触摸本有隐式捕获, 鼠标没有 —— 不捕的话第一下挪快点
+    // (一步出键面) 后续 move 就落键外, 拖不起来 (浏览器验证实锤)
+    try { fab.setPointerCapture(pid); } catch (_err) { /* 老版本 iOS 不支持 */ }
+  });
+  fab.addEventListener("pointermove", e => {
+    if (e.pointerId !== pid) return;
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    if (!dragging) {
+      if (Math.abs(dx) < GESTURE_SLOP && Math.abs(dy) < GESTURE_SLOP) return;
+      dragging = true;
+      fab.classList.add("drag");                      // 拖动态: 抬起一档
+    }
+    fabPos = fabApply(ox + dx, oy + dy);
+  });
+  const finish = e => {
+    if (e.pointerId !== pid) return;
+    pid = -1;
+    if (!dragging) return;                            // 没拖起来: 轻点, click 接力
+    dragging = false;
+    fab.classList.remove("drag");
+    fabDragged = true;                                // 松手的 click 是尾声, 吞
+    try {
+      localStorage.setItem(FAB_STORE, JSON.stringify(fabPos));
+    } catch (_err) { /* 私隐模式: 这回不记, 位照钉 */ }
+  };
+  fab.addEventListener("pointerup", finish);
+  fab.addEventListener("pointercancel", finish);
+  // 转屏/桌面改窗口: 列尺寸变了, 记过位的键重收口一次, 别留出界旧坐标
+  window.addEventListener("resize", () => {
+    if (fabPos) fabPos = fabApply(fabPos[0], fabPos[1]);
+  });
+}
+
 /* ---------- 树状导航 (只渲染已注册的视图) ----------
    多页组 = 分组行 (图标 + 组名 + chevron) 点开手风琴展开二级;
    单页组直接一张卡一枚叶行 (没有展开语义) */
@@ -255,7 +333,8 @@ function bindDrawerEdge() {
     const t = e.changedTouches[0];
     if (drawerEdgeX(t.clientX) > DRAWER_EDGE) return;   // 只管列左缘带
     if (e.target.closest('input[type="range"], .drawer-edge, ' +
-                         "#drawer, #drawer-mask, .sheet, #placed-sheet")) return;
+                         "#drawer, #drawer-mask, .sheet, #placed-sheet, " +
+                         "#menu-fab")) return;   // 键上起手归拖键 (2026-10-19)
     tid = t.identifier; sx = t.clientX; sy = t.clientY; mode = "";
   }, { capture: true, passive: true });
   document.addEventListener("touchmove", e => {
@@ -291,8 +370,12 @@ function bindDrawerEdge() {
 function bootDrawer() {
   /* 开合入口: 蒙版点击 + 右划/左划拖拽 + 全局悬浮菜单键 (2026-10-12
      复活: Safari 左缘右划是系统后退, 边缘呼出在 Safari 用不了 —— 圆键
-     2026-09-27 退役时边缘呼出号称全覆盖, Safari 把它吃了) */
-  $("#menu-fab").addEventListener("click", openDrawer);
+     2026-09-27 退役时边缘呼出号称全覆盖, Safari 把它吃了)。
+     2026-10-19 键可拖动换位: 拖完那一拍的 click 是手势尾声, 吞掉不开 */
+  $("#menu-fab").addEventListener("click", () => {
+    if (fabDragged) { fabDragged = false; return; }
+    openDrawer();
+  });
   $("#drawer-mask").addEventListener("click", closeDrawer);
   /* Esc 剥层: 本模块先于 tesla-filter-bar/视图脚本挂上, 关了抽屉就拦住
      事件往下传 (stopImmediatePropagation), 一层 Esc 只关一层 */
@@ -304,6 +387,8 @@ function bootDrawer() {
   buildNav();
   initMapGate();            // 足迹地图闸: 按设置里的 Web 服务 Key 有无开/灰
   bindDrawerDrag();
+  bindFabDrag();            // 悬浮键拖动换位 (2026-10-19): 记过位的先钉回
+  fabRestore();
   bindDrawerEdge();         // 左缘右划统一呼出: 壳级挂一遍, 所有页面通用
   /* 抽屉也是 fixed + 磨砂 + transform 的层: 视口折腾 (键盘/回前台) 后旧栅格
      保险同五张弹层 (7556 第五道保险), 复用 bindSheetSettle 的微变换收净 */

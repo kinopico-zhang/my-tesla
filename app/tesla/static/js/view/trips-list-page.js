@@ -158,6 +158,8 @@ bindGestures(trScroll, { drawer: true, ptr: true, onRefresh: refreshList });
 
 /* ============================ 生命周期 ============================ */
 let trBooted = false;
+let trTplStale = false;   // 模板存好了 (设置页发 ptpl:save): 已画的行是旧模板渲染的
+addEventListener("ptpl:save", () => { trTplStale = true; });
 function trBoot() {          // 首次进视图: 拉首页列表, 起终点树异步拉 (失败
   trBooted = true;           // 不阻塞), 后台预载地图引擎脚本
   trFetchRegions();
@@ -167,7 +169,10 @@ function trBoot() {          // 首次进视图: 拉首页列表, 起终点树�
 registerView("trips", {
   title: "行程轨迹",
   el: $("#view-trips"),
-  show() { if (!trBooted) trBoot(); },
+  /* 旗标进页即消费: 首启那把也是现拉 (boot 不留旗标过夜 —— 上次进页前
+     存的模板不该攒到下一次进页白白重拉一遍) */
+  show() { if (!trBooted) { trTplStale = false; trBoot(); }
+           else if (trTplStale) { trTplStale = false; refreshList(); } },
   /* 离开视图要收干净: 掐在途的打开与流式下载 (bumpOpenSeq 让所有 seq
      检查失效) / 导出录制 / 弹层 (含地址栏镜像) / 多选态 */
   hide() {

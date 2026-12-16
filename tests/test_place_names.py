@@ -156,7 +156,7 @@ class _FakeClient:
     made = 0
     regeo_calls = 0
 
-    def __init__(self, key, transport=None, min_interval=0.0):
+    def __init__(self, key, transport=None, min_interval=0.0, timeout=0.0):
         self.calls = 0
         _FakeClient.made += 1
 

@@ -1,15 +1,17 @@
-"""全量轨迹缓存: 全库全精度扫描很慢 (上百万点要几分钟), 用 内存 + 磁盘
-两级缓存, 按 drive id 增量追加 (已完成行程不会变更, 新行程 id 单调递增,
-无需失效; 轨迹格式变更时版本号 +1, 旧缓存自动作废全量重建)。
+"""全量轨迹缓存 (v6 元数据版): 清单端点是唯一消费者, 只用每条轨迹的
+id / 车 / 日期 / 里程 / 时长 / 点数 —— 内存与磁盘都只驻这六项
+(~2000 条 × 6 字段 ≈ 150KB, 增量逻辑不变: drive id 单调递增, 已完成
+行程不变更, 无需失效; 轨迹元数据格式变更时版本号 +1 旧缓存作废)。
 
-缓存全车合存 (每条轨迹带 car_id), 全精度下发 pts 扁平数组, 时间/车辆/
-驾驶员筛选不再在读取侧做 —— 客户端拿清单 (build_manifest) 在本地筛,
-轨迹本体存浏览器 IndexedDB 按清单增量下载。
+v5 及以前是「全量坐标 pts 驻内存 + 243MB JSONL 落盘」: 千万级 Python
+float 对象实测 945MB RSS, 是 8GB NAS 上 swap 卡死事故的大头 (2026-11-17
+探针分阶段量化实锤) —— 而坐标点自 2026-09-29 轨迹流端点退役后服务端
+再无消费者。清单 v (客户端 IndexedDB 契约) 不动: MANIFEST_VERSION 钉 5。
 
-磁盘缓存是 JSONL (首行头 {v, max_id}, 之后一行一条轨迹): 全量几百万点
-整册 json.load 会同时顶起原始 dict 树 + 模型拷贝两份大内存, 小内存 NAS
-直接 swap 颠簸假死, 读取侧逐行解析、写入侧逐条落盘配对。
-"""
+磁盘缓存换册: 单个 JSON 对象 {v, max_id, tracks: [元数据…]}, 临时文件
++ 原子替换; 旧 v5 大文件 (JSONL 一行一轨迹带 pts) head 版本不符, 首次
+重建即被原子替换掉, 不需要手工清理。"""
+import json
 import os
 import threading
 from pathlib import Path
@@ -22,23 +24,17 @@ from sqlalchemy.orm import Session, sessionmaker
 from .. import config
 from . import repository, roads_fit
 from .models import TripDriver
-from .schemas import MapManifest, MapManifestTrack, MapTrack
+from .schemas import MapManifest, MapManifestTrack, MapTrackMeta
 
-CACHE_VERSION = 5
-
-
-class _CacheHead(BaseModel):
-    """磁盘缓存首行: 版本 + 已覆盖到的最大 drive id。"""
-
-    v: int
-    max_id: int
+CACHE_VERSION = 6      # 磁盘缓存格式版本 (v6: 元数据单册 JSON)
+MANIFEST_VERSION = 5   # 清单 v: 客户端 IndexedDB 对账契约, 不随缓存格式动
 
 
 class _CacheState(BaseModel):
-    """内存缓存水位: 已覆盖到的最大 drive id 与全量轨迹。"""
+    """内存缓存水位: 已覆盖到的最大 drive id 与全量轨迹元数据。"""
 
     max_id: int
-    tracks: list[MapTrack]
+    tracks: list[MapTrackMeta]
 
 
 class _Cache:
@@ -62,8 +58,9 @@ def cache_file() -> str:
         config.PROJECT_DIR / "data" / "tracks_cache.json")
 
 
-def load_tracks(factory: sessionmaker[Session]) -> list[MapTrack]:
-    """取全量轨迹: 内存新鲜直接返回; 落后则增量追加; 进程首访走磁盘缓存。"""
+def load_tracks(factory: sessionmaker[Session]) -> list[MapTrackMeta]:
+    """取全量轨迹元数据: 内存新鲜直接返回; 落后则增量追加; 进程首访走
+    磁盘缓存。"""
     with _lock:
         with factory() as session:
             max_id = repository.drive_max_id(session)
@@ -74,7 +71,7 @@ def load_tracks(factory: sessionmaker[Session]) -> list[MapTrack]:
                 after, merged = state.max_id, state.tracks
             else:
                 after, merged = _read_disk_cache()
-            new = (repository.query_tracks(session, after)
+            new = (repository.query_track_metas(session, after)
                    if after < max_id else [])
         merged = sorted(merged + new, key=lambda track: track.date)
         _cache.state = _CacheState(max_id=max_id, tracks=merged)
@@ -83,7 +80,7 @@ def load_tracks(factory: sessionmaker[Session]) -> list[MapTrack]:
         return merged
 
 
-def build_manifest(tracks: list[MapTrack], own: Session) -> MapManifest:
+def build_manifest(tracks: list[MapTrackMeta], own: Session) -> MapManifest:
     """全量轨迹清单: 每条一行 {id, n, d, c, t, s, rn, m}。
 
     驾驶员标注在自有库且随标/清变动 —— 不进缓存, 清单每次现算; 道路
@@ -106,10 +103,10 @@ def build_manifest(tracks: list[MapTrack], own: Session) -> MapManifest:
             done += 1
         s = 1 if status == "ok" else (3 if status == "guess"
                                       else (2 if status else 0))
-        rows.append(MapManifestTrack(id=t.id, n=len(t.pts) // 2,
+        rows.append(MapManifestTrack(id=t.id, n=t.n,
                                      d=drivers.get(t.id), c=t.car_id, t=t.date,
                                      s=s, rn=rn if s in (1, 3) else 0, m=t.min))
-    return MapManifest(v=CACHE_VERSION, tracks=rows, rv=roads_fit.ROAD_FIT_V,
+    return MapManifest(v=MANIFEST_VERSION, tracks=rows, rv=roads_fit.ROAD_FIT_V,
                        rd=done, rt=len(tracks))
 
 
@@ -123,32 +120,30 @@ def warm(factory: sessionmaker[Session]) -> bool:
         return False
 
 
-def _read_disk_cache() -> tuple[int, list[MapTrack]]:
-    """读磁盘缓存 (JSONL, 见模块头); 逐行解析校验, 版本不符 / 损坏一律
-    当作没有 (全量重建)。"""
+def _read_disk_cache() -> tuple[int, list[MapTrackMeta]]:
+    """读磁盘缓存 (单册 JSON, 见模块头); 版本不符 / 损坏一律当作没有
+    (全量重建)。"""
     try:
         with open(cache_file(), encoding="utf-8") as handle:
-            head = _CacheHead.model_validate_json(handle.readline())
-            if head.v != CACHE_VERSION:
-                return -1, []
-            tracks = [MapTrack.model_validate_json(line)
-                      for line in handle if line.strip()]
-        return head.max_id, tracks
-    except (OSError, ValueError, ValidationError):
+            obj = json.load(handle)
+        if obj["v"] != CACHE_VERSION:
+            return -1, []
+        tracks = [MapTrackMeta.model_validate(row) for row in obj["tracks"]]
+        return int(obj["max_id"]), tracks
+    except (OSError, ValueError, TypeError, KeyError, ValidationError):
         return -1, []
 
 
-def _write_disk_cache(max_id: int, tracks: list[MapTrack]) -> None:
-    """落盘 (临时文件 + 原子替换, JSONL 一行一条); 失败不影响本次响应。"""
+def _write_disk_cache(max_id: int, tracks: list[MapTrackMeta]) -> None:
+    """落盘 (临时文件 + 原子替换); 失败不影响本次响应。"""
     try:
         path = Path(cache_file())
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = Path(str(path) + ".tmp")
         with open(tmp, "w", encoding="utf-8") as handle:
-            handle.write(_CacheHead(v=CACHE_VERSION,
-                                    max_id=max_id).model_dump_json() + "\n")
-            for track in tracks:
-                handle.write(track.model_dump_json() + "\n")
+            json.dump({"v": CACHE_VERSION, "max_id": max_id,
+                       "tracks": [t.model_dump() for t in tracks]}, handle,
+                      ensure_ascii=False)
         os.replace(tmp, path)
     except OSError:
         pass

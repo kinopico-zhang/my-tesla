@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta
 from sqlalchemy.orm import sessionmaker
 
 from app import database
-from app.tesla import roads_amap, roads_worker
+from app.tesla import map_providers, roads_amap, roads_worker
 from app.tesla.models import AppSetting
 from app.tesla.repository.map_roads import (RoadLite, done_drive_ids, road_row,
                                             roads_lite, save_road)
@@ -24,7 +24,7 @@ class _FakeClient:
     made = 0             # 构造次数 (日配额用例断言没构造)
     grasp_calls = 0      # 累计 grasp 调用 (attempts 放弃后不再涨)
 
-    def __init__(self, key, transport=None, min_interval=0.0):
+    def __init__(self, key, transport=None, min_interval=0.0, timeout=0.0):
         self.calls = 0
         _FakeClient.made += 1
 
@@ -158,7 +158,7 @@ def test_round_day_cap_sleeps_to_midnight(db, monkeypatch):
     _seed(db, 5)
     st = roads_worker._State                            # pylint: disable=protected-access
     st.day = date.today()
-    st.calls_today = roads_worker.CALL_CAP_PER_DAY
+    st.calls_today = map_providers.day_cap("amap", "roads")
     monkeypatch.setattr(roads_worker, "_seconds_to_midnight", lambda: 1234.0)
     progressed, pause = _round(monkeypatch)
     assert not progressed and pause == 1234.0           # 歇到次日零点
@@ -169,7 +169,7 @@ def test_roll_day_clears_yesterdays_cap(db, owndb, monkeypatch):
     _seed(db, 5)
     st = roads_worker._State                            # pylint: disable=protected-access
     st.day = date(2020, 1, 1)                           # 跨天: 昨天的账清零
-    st.calls_today = roads_worker.CALL_CAP_PER_DAY
+    st.calls_today = map_providers.day_cap("amap", "roads")
     assert _round(monkeypatch)[0]                       # 跨天后照常开跑
     assert done_drive_ids(owndb, ROAD_FIT_V) == {5}
 

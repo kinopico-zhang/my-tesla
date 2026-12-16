@@ -90,7 +90,10 @@ def test_drawer_open_close_wiring(auth):
                  'if (e.key !== "Escape" || !drawerShown) return;',
                  "e.stopImmediatePropagation();", "closeFbPop();"):
         assert frag in js, f"开合接线缺 {frag}"
-    assert '$("#menu-fab").addEventListener("click", openDrawer);' in js
+    # 2026-10-19 键可拖动换位: click 是轻点路, 拖完那一拍是手势尾声要吞
+    assert '$("#menu-fab").addEventListener("click", () => {' in js
+    assert "if (fabDragged) { fabDragged = false; return; }" in js
+    assert "openDrawer();" in js
     assert '$("#menu-key")' not in js, "旧圆键接线不许回潮 (新键是 #menu-fab)"
     # Esc 链挂载顺序: 详情链 (视图脚本加载期) → 抽屉 → 筛选弹层 —— 一层
     # Esc 只关一层, bootDrawer 必须先于 bindFilterBar 挂
@@ -101,12 +104,19 @@ def test_drawer_open_close_wiring(auth):
 
 def test_menu_fab_floating(auth):
     """全局悬浮菜单键 (2026-10-12): 独立悬浮 —— 不进 #bar-row, fixed 左下角
-    (同日用户点名放左边), 层序 --z-bar, 弹层/蒙版都在上面; 菜单开着藏键
-    (蒙版半透明, 不藏会透出来)。底距恒定不走 --bar-clear (同晚用户点名
-    「位置忽上忽下, 不是全局固定」): no-bar 视图曾把 --bar-clear 砍到安全区,
-    地图双页又曾让位抬 130 —— 三档高度。现在恒取「屏底条那档」(bar-h+32
-    +安全区 = 条视图原值分毫不动, 其余视图一律同高); 地图双页让位块退役,
-    图例/回放日期改挪画布右上 (钉在 map/chargemap 各自测试)。"""
+    (同日用户点名放左边); 菜单开着藏键 (蒙版半透明, 不藏会透出来)。底距
+    恒定不走 --bar-clear (同晚用户点名「位置忽上忽下, 不是全局固定」):
+    no-bar 视图曾把 --bar-clear 砍到安全区, 地图双页又曾让位抬 130 ——
+    三档高度。现在恒取「屏底条那档」(bar-h+32+安全区 = 条视图原值分毫
+    不动, 其余视图一律同高); 地图双页让位块退役, 图例/回放日期改挪画布
+    右上 (钉在 map/chargemap 各自测试)。
+    2026-10-19 用户点名「拖动设置菜单按钮, 可以移动位置」: 默认锚分毫
+    不动, 拖过的位记 localStorage 钉回 (左/top 顶掉默认 left/bottom,
+    列内收口); 从键上起手的触摸归键, 「从键上右划照旧开抽屉」退役。
+    同日用户点名「要全局顶层, 不能被其他组件遮挡」: 层序翻 --z-fab
+    (全场最高, 充电弹层/回放/alert/toast 全在下面); 地点显示键盘开着
+    时默认锚抬到键盘上方 (--ptpl-kbh 挂 body, fab 跟着滑), 拖过位的键
+    inline 顶着不受抬升。"""
     page = served_page(auth, SHELL)
     assert page.count('id="menu-fab"') == 1                    # 全壳唯一
     assert '<button type="button" id="menu-fab" aria-label="打开菜单">' in page
@@ -115,7 +125,8 @@ def test_menu_fab_floating(auth):
     block = page[i:page.index("}", i)]
     for frag in ("position: fixed", "left: 14px",
                  "bottom: calc(var(--bar-h) + 32px + env(safe-area-inset-bottom))",
-                 "z-index: var(--z-bar)", "width: var(--bar-h)"):
+                 "z-index: var(--z-fab)", "width: var(--bar-h)",
+                 "transition: bottom .3s var(--ease-ios)"):   # 键盘开合随垫高滑
         assert frag in block, f"悬浮键几何缺 {frag}"
     # 恒定锚不许回潮: 按视图抬键 (地图双页 130) 与 --bar-clear 口径退役
     assert "main:has(#view-map:not([hidden])) ~ #menu-fab" not in page
@@ -124,6 +135,21 @@ def test_menu_fab_floating(auth):
     # 菜单开着: 藏键 (抽屉挂 on 即 display:none —— 蒙版半透明, 不藏会透出)
     assert "body:has(#drawer.on) #menu-fab { display: none; }" in page
     assert "body.layer-anim #menu-fab," in page                # 磨砂幽灵收编
+    # 2026-10-19 用户点名「要全局顶层」: 键盘开时默认锚抬到键盘上方 (垫高
+    # 挂 body 的 --ptpl-kbh, fab 滑上去不闪跳; 拖过位的键 inline 顶掉
+    # bottom, 不吃这条)
+    assert "body:has(#ptpl-kb.on) #menu-fab {" in page
+    assert "bottom: calc(var(--ptpl-kbh, 0px) + 16px);" in page
+    # 2026-10-19 用户点名「拖动设置菜单按钮, 可以移动位置」: 按住拖到哪钉
+    # 到哪, 松手记 localStorage (tesla.fabPos), 轻点照旧开抽屉 (拖完那拍
+    # click 吞掉); 起手全给键 (touch-action none), 左缘右划呼出让位
+    assert "touch-action: none;" in block, "拖动换位要掐系统手势 (touch-action)"
+    assert "#menu-fab.drag { transform: translateZ(0) scale(1.06); }" in page
+    for frag in ('const FAB_STORE = "tesla.fabPos";',
+                 "function fabApply(", "function bindFabDrag()", "fabRestore();",
+                 "fab.setPointerCapture(pid)",        # 指针捕获: bindDrawerDrag 同款路线
+                 "Math.abs(dx) < GESTURE_SLOP && Math.abs(dy) < GESTURE_SLOP"):
+        assert frag in page, f"悬浮键拖动接线缺 {frag}"
     # 不掺和屏底条几何: no-chips/no-bar 机制原样 (钉在 test_global_chips_retired)
     assert 'document.body.classList.toggle("no-bar", noChips);' in page_js(auth, SHELL)
 
@@ -188,17 +214,19 @@ def test_drawer_edge_unified(auth):
     """左缘右划统一呼出 (2026-10-07 用户点名「所有页面都要有统一的呼出设
     置菜单的逻辑: 左边缘任意位置右划」): 壳级 bindDrawerEdge 在 document
     捕获段挂一遍 —— 任何视图的任何表面 (页头/筛选条/没绑手势的角落) 起手
-    ≤40px 右拖 → 抽屉, 不再靠每个视图自己记得绑。三处让位: .drawer-edge
+    ≤40px 右拖 → 抽屉, 不再靠每个视图自己记得绑。四处让位: .drawer-edge
     (地图页边条/缝条自己的 bindGestures 认, 双喂会掐死甩动测速) / 弹层
-    (.sheet/#placed-sheet 有自己的层级) / 抽屉已开。手势仲裁同步让出
-    左缘带: 滚动器 drawer 支线只认起手 >40px 的。"""
+    (.sheet/#placed-sheet 有自己的层级) / 抽屉已开 / 悬浮菜单键 (2026-10-19
+    起键可拖动换位, 键上起手归拖键)。手势仲裁同步让出左缘带: 滚动器
+    drawer 支线只认起手 >40px 的。"""
     js = _js(auth, DRAWER_JS)
     for frag in ("const DRAWER_EDGE = 40;", "function bindDrawerEdge()",
                  # 只管列左缘带: drawerEdgeX 减掉大屏居中的列偏移 (手机恒 0)
                  "drawerEdgeX(t.clientX) > DRAWER_EDGE",
                  "const drawerEdgeX = x => {",
                  'input[type="range"], .drawer-edge, ',   # 滑块/边条/弹层让位
-                 '"#drawer, #drawer-mask, .sheet, #placed-sheet"',
+                 '"#drawer, #drawer-mask, .sheet, #placed-sheet, "',
+                 '"#menu-fab")) return;',   # 10-19 键上起手归拖键, 右划不开抽屉
                  "e.preventDefault();",            # 认下后掐原生滚动
                  "drawerDragMove(dx);", "{ capture: true, passive: false }",
                  "bindDrawerEdge();"):             # bootDrawer 挂上

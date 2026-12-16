@@ -17,7 +17,7 @@
      窄版抽屉 (状态/行程/充电/设置 树状分组 × 全部页面入口, iOS
      inset-grouped 卡片, 车辆选择住抽屉顶全局生效), 时间筛选下线 (所有
      视图全时段, 用户点名), 账号卡进设置页; 旧 9 路由 P7 切换下线 -->
-<link rel="stylesheet" href="/tesla/static/css/tesla-base.css?v=18">
+<link rel="stylesheet" href="/tesla/static/css/tesla-base.css?v=20">
 <link rel="stylesheet" href="/tesla/static/css/tesla-drawer.css?v=11">
 <link rel="stylesheet" href="/tesla/static/css/tesla-filter-bar.css?v=6">
 <link rel="stylesheet" href="/tesla/static/css/tesla-pull-refresh.css?v=3">
@@ -38,7 +38,7 @@
 <link rel="stylesheet" href="/tesla/static/css/tesla-chargemap-map.css?v=11">
 <link rel="stylesheet" href="/tesla/static/css/tesla-live-page.css?v=4">
 <link rel="stylesheet" href="/tesla/static/css/tesla-live-driving.css?v=20">
-<link rel="stylesheet" href="/tesla/static/css/tesla-settings.css?v=34">
+<link rel="stylesheet" href="/tesla/static/css/tesla-settings.css?v=41">
 <link rel="stylesheet" href="/tesla/static/css/tesla-shell-floor.css?v=14">
 </head>
 <body>
@@ -835,36 +835,59 @@
          「一界面一卡, 输入框是 tag 列表, 键盘上就是部件」): 三张卡各管
          一个界面 (行程起终点/充电地点/常用地点), 卡 = 标题 + tag 列表
          输入区 (不是文本框 —— 模板拆成最小单元的标签, {变量} 蓝标签,
-         间隔/手输残文灰标签, 点标签即删, 点卡进入编辑) + 2-3 条真实地
-         名例子 (服务端渲染, 改动停 300ms 即换); 编辑态键盘搬进正在编辑
-         的卡 (单件 #ptpl-kb appendChild, 监听不丢): 部件键接到标签列
-         表末尾, 末行 · /空格/删除 (去末尾)/清空 (回默认)/收起。组件缺
-         失自动留空 (悬空分隔符扫掉), 直辖市的省市算一个部件 (高德 city
-         层缺位, {市} 并省层), 整条留空 = 默认显示 (区 · 地名)。保存走
-         专用端点 —— 主设置保存把空串当「保持现值」(密码语义), 这里空
-         串是合法值 (= 回默认), 两家语义不同不能合
-         (view/settings-place-display.js 接线) -->
+         间隔/手输残文灰标签, 点标签不动 (纯展示), 点卡进入编辑) + 2-3
+         条示例地点 (服务端渲染, 改动停 300ms 即换); 键盘 (单件
+         #ptpl-kb): 部件键接到标签列表末尾, 末行 · 、 - _ ⌫ ▼ 六键
+         纯符号无文字 (v18 定稿)。组件缺失自动留空
+         (悬空分隔符扫掉), 直辖市的省市算一个部件 (高德 city 层缺位,
+         {市} 并省层), 整条留空 = 默认显示 (区 · 地名)。保存走专用端点
+         —— 主设置保存把空串当「保持现值」(密码语义), 这里空串是合法值
+         (= 回默认), 两家语义不同不能合
+         (view/settings-place-display.js 接线); 2026-10-19 (用户点名
+         「标题下面的文字删掉」+「最后段文字也删掉」): 标题下操作 hint
+         与末段规则说明两段退役, 页面只留三卡 + 保存键, .ptpl-vars 死
+         规则同批拆; 同日 (用户点名「键盘从页面底部弹出, 悬浮在界面上,
+         系统键盘样」+「示例不要用用户的地点」): 键盘退役搬进卡, 改
+         fixed 钉列底滑入滑出, 例子区只吃服务端内置的三个示例地点;
+         同日 (用户点名「点击 inputbox 里的标签不要删除」): 标签退役
+         删除路改纯展示 span (删除只走键盘「删除」键), 输入域借机翻真
+         <button> (div+role 扮演与三条豁免指令退役); 同日 (用户点名
+         「ui 重新设计, 要视觉对齐」): 样例名列定宽对照文字起笔齐平,
+         保存键满行与卡同边线, 键盘侧距 16 与卡同竖线; 同日 v17 批
+         (用户点名「标题和输入框太近」+「间隔, 空格, 删除, 清空, 收起,
+         都用符号表示」+「键盘把常用地点的 panel 挡住了」): 标题下
+         12px 气口, 末行控制键键面全符号, 垫高过渡期的补滚分两把
+         (transitionend 补终位 —— 末端卡不再被键盘压住); 同日 v18 批
+         (用户点名「空格按钮去掉」「下面的几个按钮都不需要文字」「除了
+         dot 还需要 _, - 等等」「删除功能只保留 backspace」): ␣ 空格键
+         与 ∅ 清空键退役, 含义小字整行退役 (纯符号键), 分隔符补齐
+         、 - _ —— 末行定稿六键 6 列栅格, 退光 = 回默认; 同日 v19 批
+         (用户报「改回默认了, 行程页没变回来」): 保存改自动 —— 改动停
+         300ms 即落库 (收键盘/换页冲最后一把), 保存键退役; 存好广播
+         ptpl:save, 行程/充电页打脏标记下次进页现拉; 垫高 --ptpl-kbh
+         挪到 body (fab 默认锚抬升要读, tesla-base); 同日 v20 批 (用户
+         点名「inputbox 太窄了, 要跟 panel 一样宽」+「高度调低一点」):
+         button 外层是原子行内盒不拉伸, width:100% 显式拉满卡内容区
+         (几何在 tesla-settings), 高 60→52
+         (settings-place-display.js v6 / tesla-settings.css v41)。 -->
     <section class="view" id="view-settings-place-display" data-view="settings-place-display" hidden>
       <div class="view-scroll" id="ptpl-scroll">
         <div class="sec-head"><h2>地点显示</h2></div>
-        <p class="hint">点一下要改的卡片, 用弹出的键盘把部件一个个接上去; 点标签可删掉。</p>
         <section class="card ptpl-card" id="ptpl-card-trips" data-k="trips">
           <h2>行程起终点</h2>
-          <div class="ptpl-field" id="ptpl-field-trips" role="button" aria-label="编辑行程起终点显示格式"></div>
+          <button type="button" class="ptpl-field" id="ptpl-field-trips" aria-label="编辑行程起终点显示格式"></button>
           <div class="ptpl-ex" id="ptpl-ex-trips"></div>
         </section>
         <section class="card ptpl-card" id="ptpl-card-charging" data-k="charging">
           <h2>充电地点</h2>
-          <div class="ptpl-field" id="ptpl-field-charging" role="button" aria-label="编辑充电地点显示格式"></div>
+          <button type="button" class="ptpl-field" id="ptpl-field-charging" aria-label="编辑充电地点显示格式"></button>
           <div class="ptpl-ex" id="ptpl-ex-charging"></div>
         </section>
         <section class="card ptpl-card" id="ptpl-card-places" data-k="places">
           <h2>常用地点</h2>
-          <div class="ptpl-field" id="ptpl-field-places" role="button" aria-label="编辑常用地点显示格式"></div>
+          <button type="button" class="ptpl-field" id="ptpl-field-places" aria-label="编辑常用地点显示格式"></button>
           <div class="ptpl-ex" id="ptpl-ex-places"></div>
         </section>
-        <p class="ptpl-vars">没数据的部件自动留空; 直辖市的省市算一个; 整条留空 = 默认显示</p>
-        <button type="button" class="primary" id="ptpl-save">保存</button>
         <div class="ptpl-kb" id="ptpl-kb" hidden>
           <div class="ptpl-krow"><span class="ptpl-gt">部件 (点一下接上去)</span></div>
           <div class="ptpl-keys" id="ptpl-vars"></div>
@@ -910,7 +933,13 @@
      现有控件布局): fixed 挂左下角 (同日用户点名放左边; 地图双页 (足迹/
      充电) 用 main:has 让位抬高一档, 抬过回放条与卡内左下角图例), 菜单
      开着时藏键 (body:has(#drawer.on)), 层序与几何见 tesla-base 的
-     #menu-fab 块 -->
+     #menu-fab 块。2026-10-19 (用户点名「拖动设置菜单按钮, 可以移动位
+     置」): 按住可拖到任意位置, 松手记进 localStorage (tesla.fabPos),
+     轻点照旧开抽屉 (拖拽接线在 tesla-drawer) —— 从键上起手的触摸从此
+     归键, 左缘右划呼出让位 (bindDrawerEdge 跳过名单)。同日 (用户点名
+     「要全局顶层, 不能被其他组件遮挡」): 键抬到全场最高层 (充电弹层/
+     回放/alert 都盖不住, 任何界面随时呼出菜单), 地点显示键盘开着时
+     默认锚自动抬到键盘上方 —— 层序与抬升规则在 tesla-base 的 z 阶梯。 -->
 <button type="button" id="menu-fab" aria-label="打开菜单"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 5.5h14M3 10h14M3 14.5h14"/></svg></button>
 <!-- 屏底悬浮条: 只剩筛选条 —— 当前视图的筛选 chips (横滑, 放不下左右滚);
      弹层 #fb-pop 锚在条上方 (不放进滚动器, 防裁剪)。菜单圆键 2026-09-27
@@ -1172,17 +1201,17 @@
 <script src="/tesla/static/js/tesla-viewport.js?v=4"></script>
 <script src="/tesla/static/js/tesla-pull-refresh.js?v=3"></script>
 <script src="/tesla/static/js/tesla-gesture.js?v=10"></script>
-<script src="/tesla/static/js/tesla-drawer.js?v=15"></script>
+<script src="/tesla/static/js/tesla-drawer.js?v=16"></script>
 <script src="/tesla/static/js/tesla-car-switcher.js?v=6"></script>
 <script src="/tesla/static/js/tesla-filter-bar.js?v=8"></script>
 <script src="/tesla/static/js/tesla-paged-list.js?v=1"></script>
 <script src="/tesla/static/js/tesla-sheet-drag.js?v=5"></script>
 <script src="/tesla/static/js/view/trips-place-dialog.js?v=8"></script>
 <script src="/tesla/static/js/view/charging-page.js?v=2"></script>
-<script src="/tesla/static/js/view/charging-cards.js?v=12"></script>
+<script src="/tesla/static/js/view/charging-cards.js?v=13"></script>
 <script src="/tesla/static/js/view/charging-filters.js?v=2"></script>
 <script src="/tesla/static/js/view/charging-detail.js?v=16"></script>
-<script src="/tesla/static/js/view/charging-cost.js?v=5"></script>
+<script src="/tesla/static/js/view/charging-cost.js?v=6"></script>
 <script src="/tesla/static/js/view/stats-page.js?v=8"></script>
 <script src="/tesla/static/js/view/stats-chart-trend.js?v=11"></script>
 <script src="/tesla/static/js/view/stats-chart-dimensions.js?v=8"></script>
@@ -1193,7 +1222,7 @@
 <script src="/tesla/static/js/view/group-trips-stream.js?v=5"></script>
 <script src="/tesla/static/js/view/group-trips-marks.js?v=4"></script>
 <script src="/tesla/static/js/view/changelog-view.js?v=4"></script>
-<script src="/tesla/static/js/view/trips-list-page.js?v=8"></script>
+<script src="/tesla/static/js/view/trips-list-page.js?v=9"></script>
 <script src="/tesla/static/js/view/trips-list-url.js?v=2"></script>
 <script src="/tesla/static/js/view/trips-list-region-filters.js?v=1"></script>
 <script src="/tesla/static/js/view/trips-list-select.js?v=3"></script>
@@ -1233,7 +1262,7 @@
 <script src="/tesla/static/js/view/settings-drivers.js?v=6"></script>
 <script src="/tesla/static/js/view/trips-place-detail.js?v=12"></script>
 <script src="/tesla/static/js/view/settings-places.js?v=13"></script>
-<script src="/tesla/static/js/view/settings-place-display.js?v=1"></script>
+<script src="/tesla/static/js/view/settings-place-display.js?v=6"></script>
 <script src="/tesla/static/js/view/settings-tasks.js?v=1"></script>
 <script src="/tesla/static/js/view/settings-account.js?v=6"></script>
 <script src="/tesla/static/js/tesla-app-boot.js?v=4"></script>

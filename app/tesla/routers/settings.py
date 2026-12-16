@@ -9,6 +9,7 @@ from ... import database
 from .. import (drivers_store, place_tpl_store, repository, settings_store,
                 tracks_cache)
 from ..place_naming import render_place
+from ..repository.place_names import PlaceInfo
 from ..schemas import (SettingsState, SettingsUpdate, DriverInfo, DriverIn,
                        DriverUpdate, TmdbTest, TmdbTestIn,
                        PlaceTplExample, PlaceTplPreview, PlaceTplState,
@@ -36,6 +37,8 @@ def save_settings(body: SettingsUpdate,
     try:
         state, engine_changed = settings_store.save_settings(own, body)
     except settings_store.EngineError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except ValueError as exc:      # map_provider 脏值 (不认识的服务商)
         raise HTTPException(400, str(exc)) from exc
     if engine_changed:
         # 换库了: 旧轨迹缓存全作废, 后台重灌 (不阻塞响应)
@@ -76,21 +79,35 @@ def save_place_templates(body: PlaceTplUpdate,
     return place_tpl_store.save_place_tpl(own, body)
 
 
+# 预览示例 (2026-10-19 用户点名「示例随机搞几个有代表性的地点, 不要用
+# 用户的地点」): 三个编的代表性地点, 不读用户地名缓存 —— 一条全组件 /
+# 一条直辖市 (city 空, 渲染时 {市} 并省层不重复) / 一条缺组件 (门牌/
+# POI/推荐空, 示范缺件留空)。固定不随机: 换模板时三条始终同屏可对照。
+PREVIEW_SAMPLES = [
+    PlaceInfo("湖滨充电站", "浙江省", "杭州市", "西湖区", "北山街道",
+              "保俶路", "18号", "保俶路", "湖滨步行街",
+              "浙江省杭州市西湖区保俶路18号"),
+    PlaceInfo("梧桐小院", "上海市", "", "黄浦区", "打浦桥街道",
+              "徐家汇路", "88号", "徐家汇路", "社区文化中心",
+              "上海市黄浦区徐家汇路88号"),
+    PlaceInfo("湖畔营地", "湖北省", "武汉市", "洪山区", "珞南街道",
+              "", "", "珞狮南路", "", ""),
+]
+
+
 @settingsapi.post("/place-templates/preview",
                   response_model=PlaceTplPreview)
-def preview_place_templates(
-        body: PlaceTplUpdate,
-        own: Session = Depends(database.get_own_db)) -> PlaceTplPreview:
-    """预览: 缓存里挑组件最全的 2-3 条地名当样例, 三条候选各渲染一遍 ——
-    渲染单一源在服务端 (render_place), 前端只搬运不重抄 (设置页一卡一条
-    例子区)。还没跑过命名 (没样例) 时 rows 空, 前端提示「暂无样例」。"""
+def preview_place_templates(body: PlaceTplUpdate) -> PlaceTplPreview:
+    """预览: 三个内置示例地点各渲染一遍 —— 渲染单一源在服务端
+    (render_place), 前端只搬运不重抄 (设置页一卡一条例子区); 示例是编的,
+    与用户自己的地名记录无关。"""
 
     return PlaceTplPreview(rows=[
         PlaceTplExample(sample=i.name,
                         trips=render_place(body.trips, i),
                         charging=render_place(body.charging, i),
                         places=render_place(body.places, i))
-        for i in repository.sample_place_infos(own)])
+        for i in PREVIEW_SAMPLES])
 
 
 @settingsapi.get("/drivers")

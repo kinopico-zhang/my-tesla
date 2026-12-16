@@ -13,14 +13,18 @@ class TeslaMateSettings(BaseModel):
 
 
 class AmapSettings(BaseModel):
-    """地图设置现值: 高德 Key/安全码/Web 服务 key 都打码回显 (头尾各 4 位,
-    2026-10-06 用户点名「安全码也是显示头尾, 中间 mask 掉」—— 原先安全码
-    只报在用)。web_key 是服务端轨迹纠偏用的 Web 服务 key (与 JS 端 Key 分
+    """地图设置现值: 服务商 (2026-12-16 复活, 高德/百度二选一) + 高德
+    Key/安全码/Web 服务 key + 百度两枚 AK (浏览器端/服务端), 全打码回显
+    (头尾各 4 位, 2026-10-06 用户点名「安全码也是显示头尾, 中间 mask
+    掉」)。web_key 是服务端轨迹纠偏用的 Web 服务 key (与 JS 端 Key 分
     开)。地图样式 2026-10-05 随「不允许用户选择」退役 (固定幻影黑, 住适配层)。"""
 
+    provider: str = "amap"
     key_masked: str
     security_code_masked: str
     web_key_masked: str
+    baidu_js_ak_masked: str = ""
+    baidu_server_ak_masked: str = ""
 
 
 class SettingsState(BaseModel):
@@ -50,7 +54,8 @@ class TmdbTest(BaseModel):
 
 
 class SettingsUpdate(BaseModel):
-    """保存设置: 字段留空 = 保持现值 (密码/Key 不回显, 前端重填才算改)。"""
+    """保存设置: 字段留空 = 保持现值 (密码/Key 不回显, 前端重填才算改)。
+    map_provider 只认 amap/baidu (别的值保存端拒)。"""
 
     tmdb_host: str = ""
     tmdb_port: str = ""
@@ -60,6 +65,9 @@ class SettingsUpdate(BaseModel):
     amap_key: str = ""
     amap_security_code: str = ""
     amap_web_key: str = ""   # Web 服务 key (服务端轨迹纠偏; 空 = 保持现值)
+    baidu_js_ak: str = ""    # 百度浏览器端 AK (JS API GL; 空 = 保持现值)
+    baidu_server_ak: str = ""   # 百度服务端 AK (Web 服务 REST; 空 = 保持现值)
+    map_provider: str = ""   # 服务商切换 (amap/baidu; 空 = 保持现值)
 
 
 class DriverInfo(BaseModel):

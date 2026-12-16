@@ -8,19 +8,24 @@ from pydantic import BaseModel
 
 
 class AmapConfig(BaseModel):
-    """地图前端配置 (env / 设置页注入): 高德 Key 与安全码
-    (类名沿用 Amap 起家时的旧名; 2026-09-25 起单服务商无 provider, 地图
-    样式 2026-10-05 随「不允许用户选择」退役 —— 固定幻影黑住适配层)。"""
+    """地图前端配置 (设置页注入, 每次现读): 服务商 (2026-12-16 复活, 高德/
+    百度二选一) + 高德 Key/安全码 + 百度浏览器端 AK —— 前端引擎层按
+    provider 挑一家装。类名沿用 Amap 起家时的旧名; 地图样式 2026-10-05
+    随「不允许用户选择」退役 (固定幻影黑住适配层)。"""
 
     amap_key: str | None
     security_code: str | None
+    provider: str = "amap"
+    baidu_js_ak: str | None = None
 
 
 class AmapKeyTestIn(BaseModel):
-    """设置页「测试」钮请求 (Web 服务 Key): key = 框里待测的候选 (空 = 测
-    现值 —— 与保存口径一致, 留空保持)。"""
+    """设置页「测试」钮请求 (服务端 key): key = 框里待测的候选 (空 = 测
+    现值 —— 与保存口径一致, 留空保持); provider = 测哪家 (空 = 当前激活
+    的那家)。"""
 
     key: str = ""
+    provider: str = ""
 
 
 class AmapKeyTest(BaseModel):
@@ -42,16 +47,18 @@ class MapSummary(BaseModel):
     last_date: str | None
 
 
-class MapTrack(BaseModel):
-    """全精度轨迹 (一个行程一条): pts 扁平 [lng, lat, ...]。
-    客户端下载后存 IndexedDB, 清单 (MapManifestTrack) 驱动增量。"""
+class MapTrackMeta(BaseModel):
+    """轨迹元数据 (一个行程一条): 清单端点是轨迹缓存的唯一消费者, 而它
+    只用这六项 —— 2026-11-17 起 pts 不再驻内存 (千万级坐标点实测 945MB,
+    8GB NAS swap 卡死事故的大头; 自 2026-09-29 轨迹流端点退役后服务端
+    已无 pts 消费者), 点数改增量查询 COUNT 直取, 见 tracks_cache v6。"""
 
     id: int
     car_id: int
     date: str
     km: float
     min: int | None
-    pts: list[float]
+    n: int
 
 
 class MapManifestTrack(BaseModel):

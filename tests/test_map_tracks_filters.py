@@ -27,7 +27,7 @@ def test_manifest_carries_driver_car_date_and_count(auth, db, owndb):
     owndb.commit()
 
     m = auth.get("/tesla/map/api/tracks/manifest").json()
-    assert m["v"] == tracks_cache.CACHE_VERSION
+    assert m["v"] == tracks_cache.MANIFEST_VERSION
     rows = {t["id"]: t for t in m["tracks"]}
     assert len(rows) == 3
     assert rows[11]["d"] == 2                     # 标注小导子

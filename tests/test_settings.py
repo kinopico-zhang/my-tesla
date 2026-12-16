@@ -48,29 +48,45 @@ def test_settings_save_amap_and_map_config_reflects(auth):
     assert r.json()["amap"]["key_masked"] == "abcd****5678"
     assert r.json()["amap"]["security_code_masked"] == "****"   # 8 位不过头尾窗, 全掩
     assert auth.get("/tesla/map/api/config").json() == {
-        "amap_key": "abcd1234efgh5678", "security_code": "9182ac3b"}
+        "amap_key": "abcd1234efgh5678", "security_code": "9182ac3b",
+        "provider": "amap", "baidu_js_ak": None}
     # 留空 = 保持现值
     auth.post("/tesla/api/settings", json={"amap_key": "", "amap_security_code": ""})
     assert auth.get("/tesla/map/api/config").json()["amap_key"] == "abcd1234efgh5678"
 
 
-def test_settings_map_provider_field_retired(auth, monkeypatch):
-    """地图服务商/样式字段退役 (2026-09-25「只保留高德」/ 2026-10-05「样式
-    选择去掉, 不允许用户选择」): 状态与配置端点都不再有 provider/style
-    (样式固定幻影黑住前端适配层); 旧客户端再 POST map_provider / amap_style
-    是无效字段, 不炸不落库 (pydantic 忽略), Key 保存照常。"""
-    monkeypatch.setenv("MAP_PROVIDER", "osm")   # env 也不再看 (有也不生效)
+def test_settings_map_provider_field_live(auth, monkeypatch):
+    """服务商字段复活 (2026-12-16 适配层批, 用户令「百度和高德二选一, 凭据
+    全存库」): 状态带 provider + 百度两枚掩码; env 的 MAP_PROVIDER/AMAP_STYLE
+    仍不是通道 (有也不生效); map_provider 只认 amap/baidu —— 脏值 400 不
+    落库; amap_style 仍是无效字段 (样式退役口径不变)。"""
+    monkeypatch.setenv("MAP_PROVIDER", "osm")   # env 仍不是通道 (有也不生效)
     monkeypatch.setenv("AMAP_STYLE", "amap://styles/light")
     state = auth.get("/tesla/api/settings").json()["amap"]
-    assert set(state) == {"key_masked", "security_code_masked",
-                          "web_key_masked"}   # 3.3.3 起加轨迹拟合 Web 服务 Key;
-                                              # 安全码 2026-10-06 起打码回显 (原「在用」布尔)
+    assert set(state) == {"provider", "key_masked", "security_code_masked",
+                          "web_key_masked", "baidu_js_ak_masked",
+                          "baidu_server_ak_masked"}
+    assert state["provider"] == "amap"   # env 的 osm 不生效
     cfg = auth.get("/tesla/map/api/config").json()
-    assert set(cfg) == {"amap_key", "security_code"}
-    r = auth.post("/tesla/api/settings",
-                  json={"map_provider": "osm", "amap_style": "amap://styles/grey"})
-    assert r.status_code == 200
-    assert "provider" not in r.json()["amap"] and "style" not in r.json()["amap"]
+    assert set(cfg) == {"amap_key", "security_code", "provider",
+                        "baidu_js_ak"}
+    assert cfg["provider"] == "amap" and cfg["baidu_js_ak"] is None
+    # 脏值: 400 不落库 (Key 保存不误伤)
+    r = auth.post("/tesla/api/settings", json={"map_provider": "osm"})
+    assert r.status_code == 400 and "服务商" in r.json()["detail"]
+    assert auth.get("/tesla/api/settings").json()["amap"]["provider"] == "amap"
+    # 合法切换: baidu 落库 + 掩码回显 (amap_style 仍无效, 样式口径不变)
+    r2 = auth.post("/tesla/api/settings",
+                   json={"map_provider": "baidu",
+                         "baidu_js_ak": "bjs-12345678",
+                         "baidu_server_ak": "bsv-87654321",
+                         "amap_style": "amap://styles/grey"})
+    assert r2.status_code == 200
+    state2 = r2.json()["amap"]
+    assert state2["provider"] == "baidu"
+    assert state2["baidu_js_ak_masked"] == "bjs-****5678"
+    assert state2["baidu_server_ak_masked"] == "bsv-****4321"
+    assert "style" not in state2
 
 
 def test_settings_save_tmdb_rebuilds_only_on_change(  # pylint: disable=redefined-outer-name
@@ -206,11 +222,13 @@ def test_web_key_test_verdicts(auth, owndb, monkeypatch):
     (10003 只发生在有效 Key 上) 报「有效但限流」。候选原样到高德 (mock
     客户端收到的就是它, strip 过)。"""
     seen: list[str] = []
+    real_amap = roads_amap.AmapClient   # 桩换掉模块名后, 真类要提前留档
 
     def fake_client(payload):
-        def make(key, timeout=8.0):
+        def make(key, transport=None, min_interval=0.0, timeout=8.0):
+            del min_interval, timeout     # 桩不节流不等待
             seen.append(key)
-            return roads_amap.AmapClient(
+            return real_amap(
                 key, transport=httpx.MockTransport(
                     lambda request: httpx.Response(200, json=payload)))
         return make
@@ -219,11 +237,11 @@ def test_web_key_test_verdicts(auth, owndb, monkeypatch):
     owndb.get(AppSetting, 1).amap_web_key = ""  # conftest 的已初始化口径种着
     owndb.commit()                              # web key, 清掉才测得出「还没填」
     assert auth.post("/tesla/map/api/web-key-test").json() == \
-        {"ok": False, "detail": "还没填 Web 服务 Key"}
+        {"ok": False, "detail": "还没填高德的服务端 Key"}
 
     # 现值只认设置页存库 (2026-10-08 收敛): 保存后「测试」测它
     auth.post("/tesla/api/settings", json={"amap_web_key": "webkey-123"})
-    monkeypatch.setattr("app.tesla.routers.map.AmapClient",
+    monkeypatch.setattr("app.tesla.roads_amap.AmapClient",
                         fake_client({"status": "1", "info": "OK",
                                      "infocode": "10000",
                                      "regeocode": {"pois": [], "roads": [],
@@ -237,13 +255,13 @@ def test_web_key_test_verdicts(auth, owndb, monkeypatch):
     auth.post("/tesla/map/api/web-key-test", json={"key": "  "})
     assert seen[-1] == "webkey-123"
 
-    monkeypatch.setattr("app.tesla.routers.map.AmapClient",
+    monkeypatch.setattr("app.tesla.roads_amap.AmapClient",
                         fake_client({"status": "0", "info": "INVALID_USER_KEY",
                                      "infocode": "10001"}))
     r = auth.post("/tesla/map/api/web-key-test").json()
     assert r["ok"] is False and "10001" in r["detail"]
 
-    monkeypatch.setattr("app.tesla.routers.map.AmapClient",
+    monkeypatch.setattr("app.tesla.roads_amap.AmapClient",
                         fake_client({"status": "0", "info": "DAILY_QUERY_OVER_LIMIT",
                                      "infocode": "10003"}))
     r = auth.post("/tesla/map/api/web-key-test").json()
@@ -251,8 +269,9 @@ def test_web_key_test_verdicts(auth, owndb, monkeypatch):
 
     def boom(request):
         raise httpx.ConnectError("no route")
-    monkeypatch.setattr("app.tesla.routers.map.AmapClient",
-                        lambda key, timeout=8.0: roads_amap.AmapClient(
+    monkeypatch.setattr("app.tesla.roads_amap.AmapClient",
+                        lambda key, transport=None, min_interval=0.0,
+                        timeout=8.0: real_amap(
                             key, transport=httpx.MockTransport(boom)))
     r = auth.post("/tesla/map/api/web-key-test").json()
     assert r["ok"] is False and "网络" in r["detail"]

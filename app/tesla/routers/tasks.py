@@ -18,19 +18,20 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from ... import database
-from .. import place_worker, repository, roads_worker, settings_store
+from .. import map_providers, place_worker, repository, roads_worker, settings_store
 from ..place_worker import PLACE_NAME_V
 from ..roads_fit import ROAD_FIT_V
 from ..schemas import TaskInfo
 
 tasksapi = APIRouter(prefix="/tesla/api")
 
-_BLOCKED_KEY = "等待配置 Web 服务 Key"
+_BLOCKED_KEY = "等待配置服务端 Key"
 
 
 def _state(own: Session, done: int, total: int) -> tuple[str, str]:
-    """状态机: 没配 Web 服务 Key 待配置; 处理完 (含无待办) 完成; 其余进行中。"""
-    if not settings_store.amap_web_key_value(own):
+    """状态机: 没配当前服务商的服务端 Key 待配置; 处理完 (含无待办)
+    完成; 其余进行中。"""
+    if not map_providers.server_key(own, map_providers.active(own)):
         return "blocked", _BLOCKED_KEY
     if done >= total:
         return "done", "已完成"

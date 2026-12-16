@@ -13,7 +13,7 @@ from ...place_naming import place_tpl_map, shown_place_name
 from ...place_tpl_store import place_tpl_values
 from ...schemas import TripLocRaw, TripLocSpot, TripLocStat
 from ..common import PlaceCoords, _clean_addr
-from ..place_names import place_info_map
+from ..place_names import PlaceInfo, place_info_map
 from .place_admin import place_hidden_set
 from .trip_stats import _trip_rows
 
@@ -135,8 +135,10 @@ def _loc_stat(shown: str, raws: list[str], counts: dict[str, int],
                        orig=next((r for r in raws if aliases.get(r)), None))
 
 
-def _group_stats(trips: list, aliases: dict[str, str], hidden: set[str],
-                 tpl: str, infos: dict) -> list[TripLocStat]:
+def _group_stats(trips: list[tuple[str | None, str | None,
+                                    Address | None, Address | None]],
+                 aliases: dict[str, str], hidden: set[str], tpl: str,
+                 infos: dict[int, PlaceInfo]) -> list[TripLocStat]:
     """停车名对 → 组统计行: 并组/计数/组名套模板 (口径详见 trip_locations)。"""
     canon = _same_name_canon({aliases.get(n, n)
                               for t in trips for n in t[:2] if n})
@@ -146,10 +148,10 @@ def _group_stats(trips: list, aliases: dict[str, str], hidden: set[str],
         groups.setdefault(canon[aliases.get(raw, raw)], []).append(raw)
     by_name = place_tpl_map(infos) if tpl else {}
     out = []
-    for shown, raws in groups.items():
-        if shown in hidden:
+    for name, raws in groups.items():
+        if name in hidden:
             continue
-        shown = shown_place_name(shown, by_name.get(shown), tpl, hidden)
+        shown = shown_place_name(name, by_name.get(name), tpl, hidden)
         if shown is None:
             continue
         out.append(_loc_stat(shown, raws, counts, coords, aliases))

@@ -13,7 +13,8 @@ def test_config_empty_when_unset(auth, owndb):
     row.amap_key = ""     # conftest 种的引导完成口径撤掉, 回到「没配」
     owndb.commit()
     assert auth.get("/tesla/map/api/config").json() == \
-        {"amap_key": None, "security_code": None}
+        {"amap_key": None, "security_code": None,
+                        "provider": "amap", "baidu_js_ak": None}
 
 
 def test_config_reads_settings_row_not_env(auth, monkeypatch):
@@ -24,7 +25,8 @@ def test_config_reads_settings_row_not_env(auth, monkeypatch):
     auth.post("/tesla/api/settings",
               json={"amap_key": "abc123", "amap_security_code": "sec456"})
     assert auth.get("/tesla/map/api/config").json() == \
-        {"amap_key": "abc123", "security_code": "sec456"}
+        {"amap_key": "abc123", "security_code": "sec456",
+                        "provider": "amap", "baidu_js_ak": None}
 
 
 # ---------------------------------------------------------------- summary

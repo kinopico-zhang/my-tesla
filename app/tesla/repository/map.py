@@ -1,12 +1,10 @@
-"""足迹地图: 全精度全量轨迹 (增量) 与清单组装
+"""足迹地图: 轨迹元数据 (增量) 与清单组装
 
 本模块只管 map 域的查询与组装; 通用时间/参数工具在 common.py。
-粗/细渲染的抽稀不再服务端做 (v4 起全精度下发, 客户端本地抽稀)。
+渲染用几何走 drive_roads (走过之路); 这里只供清单要的元数据 ——
+2026-11-17 起原始坐标不再服务端物化 (清单之外无消费者, 详见
+query_track_metas 注释)。
 """
-from collections.abc import Iterable, Sequence
-from itertools import chain
-from typing import Any
-
 from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session
 
@@ -14,7 +12,7 @@ from ..models import Drive, Position
 from .charging import _range_conditions
 from .trips import _driver_condition
 from .common import DateRange, fdate
-from ..schemas import MapSummary, MapTrack
+from ..schemas import MapSummary, MapTrackMeta
 
 
 def map_summary(session: Session, own: Session, date_range: DateRange | None,
@@ -45,39 +43,23 @@ def drive_max_id(session: Session) -> int:
         select(func.max(Drive.id)).where(Drive.distance.is_not(None))) or 0)
 
 
-def query_tracks(session: Session, after_id: int) -> list[MapTrack]:
-    """全精度全量轨迹增量查询: id > after_id 的有效行程 (distance 非空),
-    不抽稀 (客户端下载后本地抽稀渲染), 按行程开始时间升序。
+def query_track_metas(session: Session, after_id: int) -> list[MapTrackMeta]:
+    """轨迹元数据增量查询: id > after_id 的有效行程 (distance 非空) 的
+    id / 车 / 日期 / 里程 / 时长 / 点数, 按行程开始时间升序。
 
-    轨迹带 car_id (缓存是全车合存的, 车辆筛选在客户端清单侧做)。
-    流式分块取行 (stream_results + partitions): 全量上百万行一次性
-    .all() 会把 Row 全部物化, 小内存 NAS 直接 swap 颠簸假死。"""
-    stmt = (select(Position.drive_id, Position.longitude, Position.latitude,
-                   Drive.start_date, Drive.distance, Drive.duration_min,
-                   Drive.car_id)
-            .join(Drive, Drive.id == Position.drive_id)
+    v6 起缓存与内存只驻元数据 (清单端点是唯一消费者, 原始坐标点自
+    轨迹流端点退役后无消费者): 点数 COUNT 直取, 不再物化千万级坐标 ——
+    老的全量物化在小内存机器上是 945MB 的驻留负担。少于 2 个点的段
+    丢弃 (与全量时代同口径)。"""
+    stmt = (select(Drive.id, Drive.car_id, Drive.start_date, Drive.distance,
+                   Drive.duration_min, func.count(Position.id))
+            .join(Position, Position.drive_id == Drive.id)
             .where(Drive.distance.is_not(None), Drive.id > after_id)
-            .order_by(Drive.start_date, Position.drive_id, Position.date)
-            .execution_options(stream_results=True))
-    result = session.execute(stmt)
-    return _group_map_tracks(chain.from_iterable(result.partitions(20_000)))
-
-
-def _group_map_tracks(rows: Iterable[Sequence[Any]]) -> list[MapTrack]:
-    """行 → 轨迹分组; 少于 2 个点的段丢弃; pts 扁平 [lng, lat, ...]。
-
-    行来自 execute(...).all() (SQLAlchemy Row), 直接按序列解包。
-    """
-    tracks: list[MapTrack] = []
-    cur: MapTrack | None = None
-    for drive_id, lng, lat, start_date, distance, duration_min, car_id in rows:
-        if cur is None or cur.id != drive_id:
-            if cur is not None and len(cur.pts) >= 4:
-                tracks.append(cur)
-            cur = MapTrack(id=drive_id, car_id=car_id, date=fdate(start_date),
-                           km=round(float(distance), 1) if distance else 0.0,
-                           min=duration_min, pts=[])
-        cur.pts.extend((round(float(lng), 5), round(float(lat), 5)))
-    if cur is not None and len(cur.pts) >= 4:
-        tracks.append(cur)
-    return tracks
+            .group_by(Drive.id)
+            .order_by(Drive.start_date))
+    rows = session.execute(stmt).all()
+    return [MapTrackMeta(id=drive_id, car_id=car_id, date=fdate(start_date),
+                         km=round(float(distance), 1) if distance else 0.0,
+                         min=duration_min, n=int(points))
+            for drive_id, car_id, start_date, distance, duration_min, points
+            in rows if points >= 2]

@@ -36,7 +36,7 @@ from .live import live_status
 from .map import (
     drive_max_id,
     map_summary,
-    query_tracks,
+    query_track_metas,
 )
 from .map_roads import (
     closed_drives,
@@ -55,7 +55,6 @@ from .place_names import (
     place_name_map,
     place_name_row,
     places_progress,
-    sample_place_infos,
     save_place_name,
     wipe_place_names,
 )
@@ -121,8 +120,7 @@ __all__ = [
     "merged_track", "merged_track_plan", "merged_track_segments",
     "monthly_stats", "parse_date_range", "parse_region", "place_hidden_set",
     "place_name_map",
-    "place_name_row", "places_progress", "query_tracks",
-    "sample_place_infos",
+    "place_name_row", "places_progress", "query_track_metas",
     "region_address_ids", "rename_trip_group",
     "road_row", "roads_lite",
     "roads_progress", "roads_rows", "save_fill",
