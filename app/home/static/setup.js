@@ -10,8 +10,10 @@
 // 显隐 —— 一步变体没有底栏, dock 查空即跳过。第二/三页的「测试闸」(测
 // 通了下一步才解锁, 测试钮要填全才亮) 在 setup-gates.js, 一步变体不加
 // 载那半边。
-/* exported pass, webKeySet, showStep, tmPassSet, amapKeySet */
-/* global refreshTestButtons */   // setup-gates 的; 预填完重算测试钮明暗
+/* exported pass, webKeySet, showStep, tmPassSet, amapKeySet,
+           bdJsSet, bdSrvSet */
+/* global refreshTestButtons, setWizProvider */   // setup-gates 的; 预填完
+/*   重算测试钮明暗 + 库里已是百度时回放选择器 */
 "use strict";
 const card = document.getElementById("card");
 const doneUrl = document.body.dataset.done || "/";
@@ -143,6 +145,7 @@ let tmPassSet = false;
 // 地图页测试钮点亮用 (setup-gates 的 ready3): 地图 Key 存过现值时空框
 // 也算填全 —— 预填时更新 (与 webKeySet 同款)
 let amapKeySet = false;
+let bdJsSet = false, bdSrvSet = false;   // 百度两枚 AK 现值在库 (空框回落)
 
 // 进入数据源步骤时拉现值 —— 只为占位提示与「留空=保持」的标志, 不预
 // 填值 (2026-10-13 用户点名退役: 预填的地址来自 env / docker 定位, 每
@@ -159,12 +162,23 @@ async function prefillSettings() {
     const a = d.amap || {};
     webKeySet = !!a.web_key_masked;
     amapKeySet = !!a.key_masked;   // setup-gates 测试钮点亮用 (存过现值空框也算填全)
+    bdJsSet = !!a.baidu_js_ak_masked;
+    bdSrvSet = !!a.baidu_server_ak_masked;
     const key = document.getElementById("amap-key");
     if (key) key.placeholder = a.key_masked ? `现值 ${a.key_masked}, 留空保持` : "未设置";
     const code = document.getElementById("amap-code");
     if (code) code.placeholder = a.security_code_masked ? `现值 ${a.security_code_masked}, 留空保持` : "未设置";
     const web = document.getElementById("amap-web");
     if (web) web.placeholder = a.web_key_masked ? `现值 ${a.web_key_masked}, 留空保持` : "未设置";
+    const bj = document.getElementById("baidu-js");
+    if (bj) bj.placeholder = a.baidu_js_ak_masked
+      ? `现值 ${a.baidu_js_ak_masked}, 留空保持` : "未设置";
+    const bs = document.getElementById("baidu-srv");
+    if (bs) bs.placeholder = a.baidu_server_ak_masked
+      ? `现值 ${a.baidu_server_ak_masked}, 留空保持` : "未设置";
+    // 库里已是百度: 选择器回放成 baidu (中途续走, setup-gates 的切换函数)
+    if (a.provider === "baidu" && typeof setWizProvider === "function")
+      setWizProvider("baidu");
   } catch (_e) { /* 拉不到现值不挡流程, 空表单照填 */ }
   // 预填完按「填全没有」重算测试钮明暗 (拉挂了也算一遍: 空表单 → 保持灰)
   if (typeof refreshTestButtons === "function") refreshTestButtons();
@@ -216,9 +230,16 @@ async function fillDoneSummary() {
   row(tm, "密码", t.password_set ? "****" : "未设置");
   row(tm, "库名", t.name || "—");
   const map = group("地图");
-  row(map, "地图 Key", a.key_masked || "未设置");
-  row(map, "安全码", a.security_code_masked || "未设置");
-  row(map, "Web Key", a.web_key_masked || "未设置");
+  if (a.provider === "baidu") {
+    row(map, "服务商", "百度");
+    row(map, "浏览器端 AK", a.baidu_js_ak_masked || "未设置");
+    row(map, "服务端 AK", a.baidu_server_ak_masked || "未设置");
+  } else {
+    row(map, "服务商", "高德");
+    row(map, "地图 Key", a.key_masked || "未设置");
+    row(map, "安全码", a.security_code_masked || "未设置");
+    row(map, "Web Key", a.web_key_masked || "未设置");
+  }
   dl.hidden = false;
 }
 

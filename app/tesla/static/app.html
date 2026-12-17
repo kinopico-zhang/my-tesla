@@ -762,13 +762,21 @@
     <section class="view" id="view-settings-map" data-view="settings-map" hidden>
       <div class="view-scroll" id="mapset-scroll">
         <div class="sec-head"><h2>地图设置</h2></div>
-        <!-- 服务商切换 (2026-12-17 用户令「地图设置页面支持地图供应商切换」):
-             高德/百度二选一, 点选即存库 (worker 每轮现读 provider+key, 切换
-             零重启); 下方两家的卡跟着显隐, 各家的 Key/测试闸独立 -->
-        <div class="prov-seg">
-          <button type="button" id="prov-amap" class="on">高德</button>
-          <button type="button" id="prov-baidu">百度</button>
-        </div>
+        <!-- 整体两个部分 (2026-12-17 用户令「先选地图服务商, 选好之后下面的
+             key 配置界面跟着联动」): ①服务商选择卡 (高德/百度二选一, 点选即
+             存库 —— worker 每轮现读 provider+key, 切换零重启); ②钥匙配置
+             (跟随所选家显隐, 各家的 Key/测试闸独立) -->
+        <section class="card">
+          <h2>地图服务商</h2>
+          <div class="prov-opts">
+            <button type="button" id="prov-amap" class="prov-opt on">
+              <span>高德</span><span class="po-check"></span>
+            </button>
+            <button type="button" id="prov-baidu" class="prov-opt">
+              <span>百度</span><span class="po-check"></span>
+            </button>
+          </div>
+        </section>
         <div id="amap-cards">
         <section class="card">
           <h2>地图显示</h2>

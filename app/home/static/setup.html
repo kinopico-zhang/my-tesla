@@ -16,7 +16,7 @@
 <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v=2">
   <link rel="manifest" href="/static/manifest.json">
   <title>初始化 · My Tesla</title>
-<link rel="stylesheet" href="/static/css/setup-page.css?v=10">
+<link rel="stylesheet" href="/static/css/setup-page.css?v=11">
 </head>
 <body data-done="/tesla?view=live">   <!-- 进应用直落状态页: ?view= 优先于壳的
      lastView 回放, 不然会回到上次停留过的页面 (2026-10-13 口径) -->
@@ -102,6 +102,17 @@
     <div class="err"></div>
   </form>
   <form id="form3" hidden>
+    <!-- 先选服务商 (2026-12-17 用户令「向导也提供百度和高德两个」): 选好
+         之后下面的钥匙栏跟着换 —— 与设置页同款「两个部分」结构 -->
+    <div class="prov-opts">
+      <button type="button" id="prov-amap" class="prov-opt on">
+        <span>高德</span><span class="po-check"></span>
+      </button>
+      <button type="button" id="prov-baidu" class="prov-opt">
+        <span>百度</span><span class="po-check"></span>
+      </button>
+    </div>
+    <div id="amap-fields">
     <div class="field">
       <label for="amap-key">地图 Key</label>
       <!-- required 退役: 测试闸管必填 (没 Key 测不过), 空框回落现值的续走
@@ -118,6 +129,19 @@
       <label for="amap-web">Web Key</label>
       <input id="amap-web" type="text" autocapitalize="off" autocorrect="off"
              placeholder="未设置">
+    </div>
+    </div>
+    <div id="baidu-fields" hidden>
+    <div class="field">
+      <label for="baidu-js">浏览器端 AK</label>
+      <input id="baidu-js" type="text" autocapitalize="off" autocorrect="off"
+             placeholder="未设置">
+    </div>
+    <div class="field">
+      <label for="baidu-srv">服务端 AK</label>
+      <input id="baidu-srv" type="text" autocapitalize="off" autocorrect="off"
+             placeholder="未设置">
+    </div>
     </div>
     <!-- 测试闸 (setup-gates.js): 两把 Key 都真测 —— Web Key 服务端
          逆地理, 地图 Key iframe 探针, 全过「下一步」才解锁; 测试钮本身
@@ -148,7 +172,7 @@
   <button type="button" class="btn" id="enter" hidden data-pages="3">进入应用</button>
 </div>
 <script src="/tesla/static/js/tesla-map-adapter.js?v=15"></script>
-<script src="/static/setup.js?v=12"></script>
-<script src="/static/setup-gates.js?v=6"></script>
+<script src="/static/setup.js?v=13"></script>
+<script src="/static/setup-gates.js?v=7"></script>
 </body>
 </html>

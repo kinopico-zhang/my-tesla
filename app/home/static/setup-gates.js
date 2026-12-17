@@ -22,7 +22,7 @@
 // 主按钮 = 保存 + 前进: 保存后端还会再实测一遍 TeslaMate (连不上整体回
 // 滚可重试); 存败时候选没变 (闸还开着), 改完直接重试或重测。
 /* global forms, fail, pass, webKeySet, tmPassSet, amapKeySet,
-          advance, showStep, mapLib */
+          bdJsSet, bdSrvSet, advance, showStep, mapLib */
 /* exported refreshTestButtons */   // setup.js 预填完来踢一脚 (重算明暗)
 "use strict";
 
@@ -52,8 +52,15 @@ const tmReady = () => {
   return !!(v("tm-host") && v("tm-user") && v("tm-name")
             && (v("tm-pass") || tmPassSet));
 };
+// 服务商选择 (2026-12-17 用户令「向导也提供百度和高德两个」): 选好之后
+// 钥匙栏跟着换; 切换作废已过的测试闸 (换家必重测)。prefill 发现库里已是
+// 百度时回放成 baidu (中途续走口径)
+let wizProvider = "amap";
+let amapOk = false;          // 地图步测试通行旗 (模块层: 换服务商要能作废它)
 const amapReady = () => {
   const v = id => document.getElementById(id).value.trim();
+  if (wizProvider === "baidu")
+    return !!((v("baidu-js") || bdJsSet) && (v("baidu-srv") || bdSrvSet));
   return !!((v("amap-key") || amapKeySet) && (v("amap-web") || webKeySet));
 };
 // 测试进行中 (飞行锁): 测没跑完测试钮就灰着 —— 中途改输入触发的重算不
@@ -67,6 +74,33 @@ const refreshTestButtons = () => {
   if (t3) t3.disabled = amapTesting || !amapReady();
 };
 refreshTestButtons();   // 进门先按现状定 (没填全 = 灰)
+
+// 换服务商: 已过的测试闸作废 (选了新家, 新家的钥匙还没测 —— 通行旗
+// 必须清, 不然空回车能拿旧家的通行直接提交)
+const amapLockAll = () => {
+  amapOk = false;
+  const next3 = document.getElementById("next3");
+  if (next3) next3.disabled = true;
+  if (typeof refreshTestButtons === "function") refreshTestButtons();
+};
+function setWizProvider(prov) {
+  wizProvider = prov === "baidu" ? "baidu" : "amap";
+  for (const [id, on] of [["prov-amap", wizProvider === "amap"],
+                          ["prov-baidu", wizProvider === "baidu"]]) {
+    const btn = document.getElementById(id);
+    if (btn) btn.classList.toggle("on", on);
+  }
+  const amapF = document.getElementById("amap-fields");
+  const baiduF = document.getElementById("baidu-fields");
+  if (amapF) amapF.hidden = wizProvider !== "amap";
+  if (baiduF) baiduF.hidden = wizProvider !== "baidu";
+}
+document.getElementById("prov-amap").addEventListener("click", () => {
+  if (wizProvider !== "amap") { setWizProvider("amap"); amapLockAll(); }
+});
+document.getElementById("prov-baidu").addEventListener("click", () => {
+  if (wizProvider !== "baidu") { setWizProvider("baidu"); amapLockAll(); }
+});
 
 // 第二页 (有则存在): TeslaMate 连接
 if (forms[1]) {
@@ -168,18 +202,18 @@ if (forms[1]) {
   });
 }
 
-// 第三页 (有则存在): 高德两把 Key + 安全码 —— Web 服务 Key 必填 (足迹
-// 道路拟合要用), 已有现值时留空=保持; 其余留空=保持现值
+// 第三页 (有则存在): 先选服务商再配钥匙 (高德三件/百度两枚) —— Web 服务
+// Key 必填 (足迹道路拟合要用), 已有现值时留空=保持; 其余留空=保持现值
 if (forms[2]) {
   const next3 = document.getElementById("next3");   // 同 next2: 住底栏
-  let amapOk = false;                     // 两把 Key 都测过才开「下一步」
   const amapLock = () => { amapOk = false; next3.disabled = true; };
   // 「上一步」退回数据源页改值: 改了要重测才能再往下 (没动闸保持开着)
   document.getElementById("back3").addEventListener("click", () => showStep(1));
   // 输入一改: 下一步作废重测 + 测试钮按「填全没有」重定明暗 + 记一笔
   // (测试飞行中改的, 那轮结果作废)
   let amapEdits = 0;
-  for (const id of ["amap-key", "amap-code", "amap-web"])
+  for (const id of ["amap-key", "amap-code", "amap-web",
+                    "baidu-js", "baidu-srv"])
     document.getElementById(id).addEventListener("input", () => {
       amapEdits += 1;
       amapLock();
@@ -197,11 +231,56 @@ if (forms[2]) {
     const mark = amapEdits;               // 飞行中有新改动, 这轮结果作废
     try {
       const v = id => document.getElementById(id).value.trim();
+      const keyRE = /^[0-9a-zA-Z]{32}$/;
+      if (wizProvider === "baidu") {
+        // 百度路: 两枚 AK —— 服务端走 web-key-test?provider, 浏览器端走
+        // 适配层 BMapGL 探针 (与设置页同一支)
+        if (!v("baidu-srv") && !bdSrvSet) {
+          fail(forms[2], "服务端 AK 必填: 足迹道路拟合要用");
+          return;
+        }
+        for (const [id, lb] of [["baidu-js", "浏览器端 AK"],
+                                ["baidu-srv", "服务端 AK"]]) {
+          if (v(id) && !keyRE.test(v(id))) {
+            fail(forms[2], lb + " 应为 32 位字母数字");
+            return;
+          }
+        }
+        const r = await fetch("/tesla/map/api/web-key-test", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ provider: "baidu", key: v("baidu-srv") }),
+        });
+        if (r.status === 401) { await noSession(forms[2]); return; }
+        const d = await r.json().catch(() => null);
+        if (!r.ok || !d || !d.ok) {
+          fail(forms[2], "服务端 AK 测试未通过: " +
+               ((d && d.detail) || `HTTP ${r.status}`));
+          return;
+        }
+        if (typeof mapLib === "undefined") {
+          fail(forms[2], "地图引擎没加载出来, 刷新页面重试");
+          return;
+        }
+        let ak = v("baidu-js");
+        if (!ak) {
+          const cfg = await fetch("/tesla/map/api/config?_=" + Date.now(),
+                                  { cache: "no-store" });
+          const cd = cfg.ok ? await cfg.json().catch(() => null) : null;
+          ak = (cd && cd.baidu_js_ak) || "";
+        }
+        if (!ak) { fail(forms[2], "浏览器端 AK 还没填"); return; }
+        const verdict = await mapLib.probeBaiduKey(ak);
+        if (amapEdits !== mark) return;
+        amapOk = true;
+        next3.disabled = false;
+        pass(forms[2], "浏览器端 AK " + verdict + ", 服务端 AK " + d.detail);
+        return;
+      }
       if (!v("amap-web") && !webKeySet) {
         fail(forms[2], "Web 服务 Key 必填: 足迹道路拟合要用");
         return;
       }
-      const keyRE = /^[0-9a-zA-Z]{32}$/;
       for (const [id, lb] of [["amap-key", "地图 Key"], ["amap-code", "安全码"],
                               ["amap-web", "Web 服务 Key"]]) {
         if (v(id) && !keyRE.test(v(id))) {
@@ -260,13 +339,18 @@ if (forms[2]) {
     next3.disabled = true;
     try {
       const v = id => document.getElementById(id).value.trim();
+      const body = wizProvider === "baidu" ? {
+        map_provider: "baidu",
+        baidu_js_ak: v("baidu-js"), baidu_server_ak: v("baidu-srv"),
+      } : {
+        map_provider: "amap",
+        amap_key: v("amap-key"), amap_security_code: v("amap-code"),
+        amap_web_key: v("amap-web"),
+      };
       const r = await fetch("/tesla/api/settings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          amap_key: v("amap-key"), amap_security_code: v("amap-code"),
-          amap_web_key: v("amap-web"),
-        }),
+        body: JSON.stringify(body),
       });
       if (r.status === 401) { await noSession(forms[2]); return; }
       if (r.ok) {

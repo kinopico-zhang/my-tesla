@@ -156,9 +156,10 @@ compose 内部网络互通), 跨机器访问要先给 `database` 服务加端口
 
 ### 4.3 地图
 
-填地图 Key、安全码和 Web Key, 先点「测试」验证, 通过了「下一步」才解锁。
+先选地图服务商 (高德 / 百度, 点一下即切换), 再填对应家的 Key —— 先点
+「测试」验证, 通过了「下一步」才解锁。
 
-**地图 Key 与安全码** (服务平台选「Web端 (JS API)」):
+**高德 · 地图 Key 与安全码** (服务平台选「Web端 (JS API)」):
 
 - 打开 <a href="https://console.amap.com" target="_blank">高德开放平台控制台</a>, 注册并登录
 - 左侧「应用管理」→「创建新应用」
@@ -166,14 +167,23 @@ compose 内部网络互通), 跨机器访问要先给 `database` 服务加端口
 - Key 生成后点开详情, 「安全密钥」就是这里的安全码 —— Key 和安全码配套,
   换新 Key 要配新安全码
 
-**Web Key** (足迹道路拟合要用):
+**高德 · Web Key** (足迹道路拟合要用):
 
 - 在同一个应用的「添加 Key」再来一把, 服务平台选「Web服务」
 - 和上面的地图 Key 是两种类型, 不能混用
 - 只在服务端用: 把足迹轨迹拟合到实际道路
 
+**百度** (选「百度」后填这两枚, 获取方式见
+<a href="https://lbsyun.baidu.com" target="_blank">百度地图开放平台</a>):
+
+- **浏览器端 AK**: 创建应用时选「浏览器端」类型, Referer 白名单填部署
+  域名 (如 `kinopico.duckdns.org`)
+- **服务端 AK**: 再建一个「服务端」类型的应用 (两枚类型不能混用);
+  足迹道路拟合与地名识别在服务端用它
+- 百度没有轨迹纠偏服务 —— 轨迹按原始 GPS 走 (显示口径不变)
+
 <p align="center">
-<a name="shot-setup-3"><img src="docs/screenshot-setup-3.png?v=4" width="240" alt="向导第三页 · 填高德 Key"></a>
+<a name="shot-setup-3"><img src="docs/screenshot-setup-3.png?v=5" width="240" alt="向导第三页 · 先选地图服务商再配 Key"></a>
 </p>
 
 ### 4.4 完成
@@ -182,7 +192,7 @@ compose 内部网络互通), 跨机器访问要先给 `database` 服务加端口
 「进入应用」进入应用, 直接落到状态页。
 
 <p align="center">
-<a name="shot-setup-4"><img src="docs/screenshot-setup-4.png?v=2" width="240" alt="向导第四页 · 所填汇总与进入应用"></a>
+<a name="shot-setup-4"><img src="docs/screenshot-setup-4.png?v=3" width="240" alt="向导第四页 · 所填汇总与进入应用"></a>
 </p>
 
 ## 5. 许可证

@@ -96,9 +96,8 @@ def save_map_fields(own: Session, body: SettingsUpdate) -> None:
 
 
 def map_step_missing(own: Session) -> bool:
-    """向导「地图」步还差配置吗: 高德两把 (JS + Web 服务) 为准 —— 向导表单
-    (批 4 前) 只配高德, 判据先锁高德口径保证向导总能配齐过关; provider 化
-    随表单一起换 (provider=baidu 时看百度两枚)。"""
+    """向导「地图」步还差配置吗: 当前服务商的两把钥匙 (高德 JS+Web 服务
+    / 百度浏览器端+服务端) —— 向导与设置页同款 provider 化 (2026-12-17)。"""
     row = _row(own)
     if (row.map_provider or "amap") in ("", "amap"):
         return not (row.amap_key and row.amap_web_key)

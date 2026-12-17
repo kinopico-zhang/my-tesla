@@ -526,15 +526,20 @@ input::placeholder { color: var(--ink-3); }
 }
 .task-restart:active { transform: scale(.97); }
 .task-restart:disabled { opacity: .4; }
-/* 服务商分段钮 (2026-12-17 适配层批): 高德/百度二选一, 选中家点亮 */
-.prov-seg { display: flex; gap: 8px; margin: 0 0 14px; }
-.prov-seg button {
-  flex: 1; font-size: 14px; padding: 9px 0; border-radius: 10px;
-  border: 1px solid var(--hairline); color: var(--ink-2);
-  background: transparent;
+/* 服务商选择卡 (2026-12-17 两部分重排: ①选家 → ②钥匙联动): radio 行 */
+.prov-opt {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 13px 14px; margin-bottom: 8px; border-radius: 10px;
+  border: 1px solid var(--hairline); font-size: 15px;
+  color: var(--ink-2); background: transparent;
 }
-.prov-seg button.on {
-  color: #fff; background: var(--blue);
-  border-color: transparent; font-weight: 600;
+.prov-opt.on { border-color: var(--blue); color: var(--blue); font-weight: 600; }
+.prov-opt:active { transform: scale(.98); }
+.po-check {
+  margin-left: auto; width: 18px; height: 18px; border-radius: 50%;
+  border: 1.5px solid var(--hairline); box-sizing: border-box;
 }
-.prov-seg button:active { transform: scale(.97); }
+.prov-opt.on .po-check {
+  border-color: var(--blue); background: var(--blue);
+  box-shadow: inset 0 0 0 3.5px #fff;
+}

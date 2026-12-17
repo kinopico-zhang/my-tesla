@@ -70,7 +70,7 @@ const setProvider = async (prov) => {
     // 换家即换 worker 用的 key: 踢一下立刻按新家开跑 (不用等空转轮)
     try { await getJSON("/tesla/map/api/roads/tick"); } catch { /* worker 没起不算失败 */ }
     toast(prov === "baidu" ? "已切换到百度" : "已切换到高德");
-    await mapSetLoad();
+    await mapSetLoad();   // 闸/卡片跟着新家重铺 (缺服务端 Key 时足迹闸锁住)
   } catch (err) {
     toast(`切换失败: ${err.message}`);
   }

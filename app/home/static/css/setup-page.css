@@ -132,3 +132,21 @@ h1 { font-size: 21px; font-weight: 700; letter-spacing: -.3px; }
   20% { transform: translateX(-8px); } 40% { transform: translateX(7px); }
   60% { transform: translateX(-5px); } 80% { transform: translateX(3px); }
 }
+
+/* 服务商选择行 (2026-12-17 向导双服务商批): 与设置页同款 radio 行 */
+.prov-opts { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.prov-opt {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 13px 14px; border-radius: 10px;
+  border: 1px solid var(--hairline); font-size: 15px;
+  color: var(--ink-2); background: transparent;
+}
+.prov-opt.on { border-color: var(--blue); color: var(--blue); font-weight: 600; }
+.po-check {
+  margin-left: auto; width: 18px; height: 18px; border-radius: 50%;
+  border: 1.5px solid var(--hairline); box-sizing: border-box;
+}
+.prov-opt.on .po-check {
+  border-color: var(--blue); background: var(--blue);
+  box-shadow: inset 0 0 0 3.5px #fff;
+}

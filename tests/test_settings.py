@@ -353,7 +353,8 @@ def test_settings_views_and_entries(auth):
                  'JSON.stringify({ map_provider: prov })',
                  "probeBaiduKey"):
         assert frag in html, f"服务商切换片段缺失: {frag}"
-    assert 'class="prov-seg"' in html and ".prov-seg button.on {" in css
+    assert 'class="prov-opts"' in html and ".prov-opt.on {" in css
+    assert ".po-check {" in css      # 两部分重排: radio 行收选中态
     for gone in ('id="map-provider"', "syncProviderRows",
                  'id="amap-rows"', '<option value="osm">',
                  'id="amap-style"', "amap_style:", "styles/darkblue",
