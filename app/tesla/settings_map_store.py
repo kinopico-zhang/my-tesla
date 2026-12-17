@@ -96,9 +96,12 @@ def save_map_fields(own: Session, body: SettingsUpdate) -> None:
 
 
 def map_step_missing(own: Session) -> bool:
-    """向导「地图」步还差配置吗: 当前服务商的两把钥匙 (高德 JS+Web 服务
-    / 百度浏览器端+服务端) —— 向导与设置页同款 provider 化 (2026-12-17)。"""
+    """向导「地图」步还差配置吗: 任一家钥匙配齐 (高德 JS+Web 服务 / 百度
+    浏览器端+服务端) 即算配过 —— 已配好的安装切换服务商 (新家钥匙还没填)
+    不许锁应用, 钥匙在设置页随时补; 两家都没配齐才算没配 (首启引导把门)。
+    (2026-12-17 实锤一例: 设置页点了百度没填 AK, 整个应用被向导门锁死
+    —— 向导无跳过, 用户进不去自己的账。)"""
     row = _row(own)
-    if (row.map_provider or "amap") in ("", "amap"):
-        return not (row.amap_key and row.amap_web_key)
-    return not (row.baidu_js_ak and row.baidu_server_ak)
+    amap_done = bool(row.amap_key and row.amap_web_key)
+    baidu_done = bool(row.baidu_js_ak and row.baidu_server_ak)
+    return not (amap_done or baidu_done)

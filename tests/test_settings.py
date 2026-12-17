@@ -55,6 +55,27 @@ def test_settings_save_amap_and_map_config_reflects(auth):
     assert auth.get("/tesla/map/api/config").json()["amap_key"] == "abcd1234efgh5678"
 
 
+def test_provider_switch_never_locks_app_behind_wizard(auth, owndb):
+    """切换服务商不锁应用 (2026-12-17 实锤修复): 已配好高德的安装在设置页
+    点了百度、百度钥匙没填 —— 向导门 (wizard_missing) 不许因此把 /tesla
+    锁进向导 (向导无跳过)。任一家钥匙配齐即算配过; 两家都空才算没配。"""
+    # 起手: 高德配齐 (conftest 种的口径), provider 切到百度, 百度钥匙空
+    r = auth.post("/tesla/api/settings", json={"map_provider": "baidu"})
+    assert r.status_code == 200 and r.json()["amap"]["provider"] == "baidu"
+    assert auth.get("/tesla").status_code == 200    # 不 302 去 /setup
+    st = auth.get("/api/setup-status").json()
+    assert "amap" not in st["missing"], st
+    # 反向: 两家都没配 (首启) → 向导把门
+    row = owndb.query(AppSetting).get(1)
+    row.amap_key, row.amap_web_key = "", ""
+    owndb.commit()
+    assert "amap" in auth.get("/api/setup-status").json()["missing"]
+    # 百度配齐也算配过 (首启走百度路)
+    row.baidu_js_ak, row.baidu_server_ak = "bjs-12345678", "bsv-87654321"
+    owndb.commit()
+    assert "amap" not in auth.get("/api/setup-status").json()["missing"]
+
+
 def test_settings_map_provider_field_live(auth, monkeypatch):
     """服务商字段复活 (2026-12-16 适配层批, 用户令「百度和高德二选一, 凭据
     全存库」): 状态带 provider + 百度两枚掩码; env 的 MAP_PROVIDER/AMAP_STYLE
