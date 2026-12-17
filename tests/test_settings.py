@@ -344,9 +344,17 @@ def test_settings_views_and_entries(auth):
     for frag in (".btn-row {", ".plain {"):
         assert frag in css, f"设置样式缺 {frag}"
     assert ".howto" not in css            # 折叠块样式随说明一起退役
-    # 服务商切换/地图样式选择/长说明已退役 (2026-09-25/10-05, 用户点名):
-    # 下拉/收组逻辑/样式保存不许回潮; 样式固定幻影黑住适配层
-    for gone in ('id="map-provider"', "map_provider:", "syncProviderRows",
+    # 服务商切换复活 (2026-12-17 用户令「设置页支持地图供应商切换」):
+    # 分段钮 + 百度两卡入册 —— 正钉在前; 地图样式选择/长说明仍退役
+    # (样式固定幻影黑住适配层), 旧版服务商「下拉」骨架别回魂
+    for frag in ('id="prov-amap"', 'id="prov-baidu"',
+                 'id="baidu-js-ak"', 'id="baidu-server-ak"',
+                 "baidu-js-test", "baidu-srv-test",
+                 'JSON.stringify({ map_provider: prov })',
+                 "probeBaiduKey"):
+        assert frag in html, f"服务商切换片段缺失: {frag}"
+    assert 'class="prov-seg"' in html and ".prov-seg button.on {" in css
+    for gone in ('id="map-provider"', "syncProviderRows",
                  'id="amap-rows"', '<option value="osm">',
                  'id="amap-style"', "amap_style:", "styles/darkblue",
                  'id="amap-style-custom"', 'id="amap-now"', 'id="amap-web-now"',

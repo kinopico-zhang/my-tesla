@@ -105,12 +105,17 @@ def test_settings_map_change_resets_adapter(auth):
     """设置页改地图配置 (Key/安全码; 样式 2026-10-05 退役): reset 作废缓存
     配置 + 预热新引擎, maplib:swap 事件让三张常驻地图 (足迹/充电/轨迹弹层)
     自毁, 下次进视图自动重建 —— 免整页刷新 (换高德 Key 除外, Key 绑在引擎
-    脚本上); 高德引擎装过就不重装 (换安全码免刷新的前提)。服务商下拉已随
-    「只留高德」整组退役, 不许回潮。"""
+    脚本上); 高德引擎装过就不重装 (换安全码免刷新的前提)。服务商切换复活
+    (2026-12-17 用户令「设置页支持地图供应商切换」): 分段钮 + 百度两卡入册
+    (引擎侧百度方言下一批, 候选 AK 探针已进适配层); 旧版服务商「下拉」骨架
+    仍不许回潮。"""
     html = _shell(auth)
     assert 'id="map-provider"' not in html
     assert 'id="amap-rows"' not in html
-    assert "map_provider" not in html
+    for frag in ('id="prov-amap"', 'id="prov-baidu"',
+                 "probeBaiduKey", "map_provider: prov"):
+        assert frag in html, f"服务商切换片段缺失: {frag}"
+    assert "probeBaiduKey" in ADAPTER.read_text(encoding="utf-8")
     assert "mapLib.reset();" in html
     assert 'dispatchEvent(new CustomEvent("maplib:swap"))' in html
     # 样式已退役 (2026-10-05): 换 Key/安全码后的 toast 不再分样式档

@@ -27,12 +27,23 @@
 // v19 (2026-10-10 用户点名「设置界面上的说明去掉」, 获取方式集中到
 // README): v17 的「Key 的获取方式」两块折叠整链退役 —— 折叠文案常量与
 // markdown 渲染器下岗, 壳里的 details 骨架同拆。
+// v21 (2026-12-17 用户令「地图设置页面支持地图供应商切换」): 顶部服务商
+// 分段钮 (高德/百度) —— 点选即存库 (worker 每轮现读, 切换零重启) + 踢一
+// 脚 worker; 两家的卡跟着显隐, 各自的测试闸/保存独立 (百度卡: 浏览器端
+// AK 走 mapLib.probeBaiduKey 探针, 服务端 AK 走 web-key-test?provider)。
+// 足迹地图闸的判据跟着服务商走 (当前家的服务端 Key 已设才开闸)。
 /* global $, toast, getJSON, sendJSON, mapLib, bindGestures, registerView,
           setMapGate */
 "use strict";
 
 async function mapSetLoad() {
   const s = await getJSON("/tesla/api/settings");
+  // 服务商段 (v21): 现值点亮 + 两家的卡跟着显隐
+  const prov = s.amap.provider === "baidu" ? "baidu" : "amap";
+  $("#prov-amap").classList.toggle("on", prov === "amap");
+  $("#prov-baidu").classList.toggle("on", prov === "baidu");
+  $("#amap-cards").hidden = prov !== "amap";
+  $("#baidu-cards").hidden = prov !== "baidu";
   // 已填的值在框里显头尾掩码 (2026-10-05 用户点名「中间几位用 * 掩掉」;
   // 同日追点「安全码也是显示头尾」): 住 placeholder —— 留空提交仍是
   // 「保持现值」, 掩码串不会被打包存成新值。掩码就是全部文案,
@@ -40,10 +51,32 @@ async function mapSetLoad() {
   $("#amap-key").placeholder = s.amap.key_masked || "未设置";
   $("#amap-code").placeholder = s.amap.security_code_masked || "未设置";
   $("#amap-web-key").placeholder = s.amap.web_key_masked || "未设置";
-  // 足迹地图闸顺带同步: Web 服务 Key 存上即时开菜单 (抽屉 initMapGate 管
-  // 开机那次, 这里管「刚存完」这次 —— 不用刷新页面)
-  setMapGate(!!s.amap.web_key_masked);
+  $("#baidu-js-ak").placeholder = s.amap.baidu_js_ak_masked || "未设置";
+  $("#baidu-server-ak").placeholder = s.amap.baidu_server_ak_masked || "未设置";
+  // 足迹地图闸顺带同步 (v21 判据跟服务商): 当前家的服务端 Key 存上即时
+  // 开菜单 (抽屉 initMapGate 管开机那次, 这里管「刚存完/刚切换」这次)
+  setMapGate(!!(prov === "baidu" ? s.amap.baidu_server_ak_masked
+                                 : s.amap.web_key_masked));
 }
+
+/* ---------- 服务商切换 (v21): 点选即存库 + 踢 worker; 两家的卡由
+   mapSetLoad 重铺。切换本身不设测试闸 (Key 各自的卡管各自的闸) */
+const setProvider = async (prov) => {
+  try {
+    await sendJSON("/tesla/api/settings", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ map_provider: prov }),
+    });
+    // 换家即换 worker 用的 key: 踢一下立刻按新家开跑 (不用等空转轮)
+    try { await getJSON("/tesla/map/api/roads/tick"); } catch { /* worker 没起不算失败 */ }
+    toast(prov === "baidu" ? "已切换到百度" : "已切换到高德");
+    await mapSetLoad();
+  } catch (err) {
+    toast(`切换失败: ${err.message}`);
+  }
+};
+$("#prov-amap").addEventListener("click", () => setProvider("amap"));
+$("#prov-baidu").addEventListener("click", () => setProvider("baidu"));
 
 /* 保存闸状态: 候选测试通过了才 true (输入一变作废) —— 两个保存钮的
    finally 读它决定回锁还是留开, 声明得走在保存钮前面 */
@@ -160,6 +193,102 @@ $("#amap-web-test").addEventListener("click", async () => {
     });
     if (!r.ok) { toast(`测试未通过: ${r.detail}`); return; }
     webOk = true; webGate();
+    toast(r.detail);
+  } catch (err) {
+    toast(`测试失败: ${err.message}`);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+/* ---------- 百度两卡 (v21): 闸/保存/测试与高德卡同款纪律 —— 测的是框里的
+   候选 (空框回落现值), 通过才解锁保存, 输入一变作废, 存完消费通行 */
+let bdJsOk = false, bdSrvOk = false;
+const bdJsGate = () => { $("#baidu-js-save").disabled = !bdJsOk; };
+const bdSrvGate = () => { $("#baidu-srv-save").disabled = !bdSrvOk; };
+$("#baidu-js-ak").addEventListener("input", () => { bdJsOk = false; bdJsGate(); });
+$("#baidu-server-ak").addEventListener("input", () => { bdSrvOk = false; bdSrvGate(); });
+bdJsGate(); bdSrvGate();
+
+$("#baidu-js-save").addEventListener("click", async () => {
+  const btn = $("#baidu-js-save");
+  const changed = $("#baidu-js-ak").value.trim() !== "";
+  btn.disabled = true;
+  try {
+    await sendJSON("/tesla/api/settings", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ baidu_js_ak: $("#baidu-js-ak").value.trim() }),
+    });
+    $("#baidu-js-ak").value = "";
+    toast(changed ? "已保存 (百度地图引擎下一批上线, 当前渲染仍走高德)"
+                  : "已保存");
+    await mapSetLoad();
+    bdJsOk = false;                     // 存完消费通行
+  } catch (err) {
+    toast(`保存失败: ${err.message}`);
+  } finally {
+    btn.disabled = !bdJsOk;
+  }
+});
+
+$("#baidu-srv-save").addEventListener("click", async () => {
+  const btn = $("#baidu-srv-save");
+  const changed = $("#baidu-server-ak").value.trim() !== "";
+  btn.disabled = true;
+  try {
+    await sendJSON("/tesla/api/settings", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ baidu_server_ak: $("#baidu-server-ak").value.trim() }),
+    });
+    $("#baidu-server-ak").value = "";
+    if (changed) {
+      try { await getJSON("/tesla/map/api/roads/tick"); } catch { /* worker 没起不算保存失败 */ }
+      toast("已保存, 历史路线开始后台构造 (足迹地图会显示构造进度)");
+    } else {
+      toast("已保存");
+    }
+    await mapSetLoad();
+    bdSrvOk = false;
+  } catch (err) {
+    toast(`保存失败: ${err.message}`);
+  } finally {
+    btn.disabled = !bdSrvOk;
+  }
+});
+
+$("#baidu-js-test").addEventListener("click", async () => {
+  const btn = $("#baidu-js-test");
+  btn.disabled = true;
+  bdJsOk = false; bdJsGate();
+  try {
+    let ak = $("#baidu-js-ak").value.trim();
+    if (!ak) {
+      const cfg = await getJSON("/tesla/map/api/config?_=" + Date.now());
+      ak = cfg.baidu_js_ak || "";
+    }
+    if (!ak) { toast("测试未通过: 还没填 AK"); return; }
+    const verdict = await mapLib.probeBaiduKey(ak);
+    bdJsOk = true; bdJsGate();
+    toast(verdict);
+  } catch (err) {
+    toast(`测试未通过: ${err.message}`);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("#baidu-srv-test").addEventListener("click", async () => {
+  const btn = $("#baidu-srv-test");
+  btn.disabled = true;
+  bdSrvOk = false; bdSrvGate();
+  try {
+    const r = await sendJSON("/tesla/map/api/web-key-test", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider: "baidu",
+                             key: $("#baidu-server-ak").value.trim() }),
+    });
+    if (!r.ok) { toast(`测试未通过: ${r.detail}`); return; }
+    bdSrvOk = true; bdSrvGate();
     toast(r.detail);
   } catch (err) {
     toast(`测试失败: ${err.message}`);

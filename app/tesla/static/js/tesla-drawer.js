@@ -304,7 +304,10 @@ function mapGateOpen() { return mapOpen; }
 async function initMapGate() {
   try {
     const s = await getJSON("/tesla/api/settings");
-    setMapGate(!!s.amap.web_key_masked);
+    // 判据跟服务商 (2026-12-17 适配层批): 当前家 (高德/百度) 的服务端 Key
+    // 已设才开闸 —— worker 用哪家的 key 跑, 闸就认哪家的
+    setMapGate(s.amap.provider === "baidu"
+      ? !!s.amap.baidu_server_ak_masked : !!s.amap.web_key_masked);
   } catch { /* 拉不到设置: 保持放行, 别把菜单误锁死 */ }
 }
 

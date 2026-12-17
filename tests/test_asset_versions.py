@@ -50,7 +50,7 @@ def test_guard_assets_versioned_on_shell(auth):
                                                          #   v21: 驾驶员筛选并播放条行 + 进度条封顶
                                                          #   220px + 日期浮标去磨砂 (性能);
                                                          #   v20: 播放条挪地图卡外脚下
-                   ("js/tesla-map-adapter.js", 14),       # v14: 探针手机端二修
+                   ("js/tesla-map-adapter.js", 15),       # v15: 百度候选 AK 探针 (服务商切换批)
                                                          # —— 出图一步整段退役
                                                          # (iOS 离屏 iframe 掐渲染,
                                                          # complete 永远等不来, 且
@@ -211,7 +211,7 @@ def test_guard_assets_versioned_on_shell(auth):
                    ("css/tesla-pull-refresh.css", 3),   # v3: 曲线令牌采用 (ios); v1-2 历史漏钉, 本批补上
                    ("css/tesla-filter-bar.css", 6),     # 菜单圆键退役 (#menu-key 拆净,
                                                          # #bar-row.no-chips 整条收起)
-                   ("css/tesla-settings.css", 41),      # v41: ptpl v20 批 (输入域 width:100% 拉满卡
+                   ("css/tesla-settings.css", 42),   # v42: prov-seg 分段钮
                                                          #   内容区 + 高 52/衬 8);
                                                          #   v40: ptpl v19 批 (保存键规则随保存退役 +
                                                          #   输入域高 60/衬 10);
@@ -265,7 +265,7 @@ def test_guard_assets_versioned_on_shell(auth):
                                                          #   补进族规则 (v8: 左缘边条 40px)
                    ("js/tesla-navigation.js", 4),       # v4: 足迹地图闸 (navigate 拦旁路);
                                                          #   v3: 视图直挂 hidden + 冷启首跳藏净
-                   ("js/tesla-drawer.js", 16),          # v16: 悬浮键拖动换位 (bindFabDrag +
+                   ("js/tesla-drawer.js", 17),    # v17: 足迹闸判据跟服务商
                                                          #   localStorage 记位, 左缘呼出
                                                          #   让位 #menu-fab);
                                                          #   v15: 设置组加地点显示行 (拆独立页
@@ -389,7 +389,7 @@ def test_guard_assets_versioned_on_shell(auth):
                                                          #   v4: bindGestures 回 drawer
                    ("js/view/settings-drivers.js", 6),  # v6: 加载失败 toast (别装空列表);
                                                          # v5: 左滑三钮 + 行内改名 (v4: bindGestures)
-                   ("js/view/settings-map.js", 20),     # v20: 构造进度文案 (蒙版接管进度显示);
+                   ("js/view/settings-map.js", 21),  # v21: 服务商切换+百度两卡
                                                          # v19: 折叠块整链退役
                                                          # (HOWTO_*/mdItems 下岗);
                                                          # v18: markdown 一条一行

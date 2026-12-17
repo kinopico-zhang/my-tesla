@@ -38,7 +38,7 @@
 <link rel="stylesheet" href="/tesla/static/css/tesla-chargemap-map.css?v=11">
 <link rel="stylesheet" href="/tesla/static/css/tesla-live-page.css?v=4">
 <link rel="stylesheet" href="/tesla/static/css/tesla-live-driving.css?v=20">
-<link rel="stylesheet" href="/tesla/static/css/tesla-settings.css?v=41">
+<link rel="stylesheet" href="/tesla/static/css/tesla-settings.css?v=42">
 <link rel="stylesheet" href="/tesla/static/css/tesla-shell-floor.css?v=14">
 </head>
 <body>
@@ -762,6 +762,14 @@
     <section class="view" id="view-settings-map" data-view="settings-map" hidden>
       <div class="view-scroll" id="mapset-scroll">
         <div class="sec-head"><h2>地图设置</h2></div>
+        <!-- 服务商切换 (2026-12-17 用户令「地图设置页面支持地图供应商切换」):
+             高德/百度二选一, 点选即存库 (worker 每轮现读 provider+key, 切换
+             零重启); 下方两家的卡跟着显隐, 各家的 Key/测试闸独立 -->
+        <div class="prov-seg">
+          <button type="button" id="prov-amap" class="on">高德</button>
+          <button type="button" id="prov-baidu">百度</button>
+        </div>
+        <div id="amap-cards">
         <section class="card">
           <h2>地图显示</h2>
           <div>
@@ -789,6 +797,29 @@
             <button type="button" class="plain" id="amap-web-test">测试</button>
           </div>
         </section>
+        </div>
+        <div id="baidu-cards" hidden>
+        <section class="card">
+          <h2>地图显示</h2>
+          <div>
+            <label><span>浏览器端 AK</span><input type="text" id="baidu-js-ak" autocomplete="off" spellcheck="false"></label>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="primary" id="baidu-js-save">保存</button>
+            <button type="button" class="plain" id="baidu-js-test">测试</button>
+          </div>
+        </section>
+        <section class="card">
+          <h2>足迹道路拟合</h2>
+          <div>
+            <label><span>服务端 AK</span><input type="password" id="baidu-server-ak" autocomplete="new-password"></label>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="primary" id="baidu-srv-save">保存</button>
+            <button type="button" class="plain" id="baidu-srv-test">测试</button>
+          </div>
+        </section>
+        </div>
       </div>
     </section>
 
@@ -1195,13 +1226,13 @@
 <script src="/tesla/static/js/track-animation.js?v=3"></script>
 <script src="/tesla/static/js/trip-playback.js?v=2"></script>
 <script src="/tesla/static/js/tesla-common.js?v=6"></script>
-<script src="/tesla/static/js/tesla-map-adapter.js?v=14"></script>
+<script src="/tesla/static/js/tesla-map-adapter.js?v=15"></script>
 <script src="/tesla/static/js/tesla-shell.js?v=1"></script>
 <script src="/tesla/static/js/tesla-navigation.js?v=4"></script>
 <script src="/tesla/static/js/tesla-viewport.js?v=4"></script>
 <script src="/tesla/static/js/tesla-pull-refresh.js?v=3"></script>
 <script src="/tesla/static/js/tesla-gesture.js?v=10"></script>
-<script src="/tesla/static/js/tesla-drawer.js?v=16"></script>
+<script src="/tesla/static/js/tesla-drawer.js?v=17"></script>
 <script src="/tesla/static/js/tesla-car-switcher.js?v=6"></script>
 <script src="/tesla/static/js/tesla-filter-bar.js?v=8"></script>
 <script src="/tesla/static/js/tesla-paged-list.js?v=1"></script>
@@ -1257,7 +1288,7 @@
 <script src="/tesla/static/js/view/live-page.js?v=9"></script>
 <script src="/tesla/static/js/view/live-driving.js?v=13"></script>
 <script src="/tesla/static/js/view/settings-db.js?v=5"></script>
-<script src="/tesla/static/js/view/settings-map.js?v=20"></script>
+<script src="/tesla/static/js/view/settings-map.js?v=21"></script>
 <script src="/tesla/static/js/tesla-swipe-delete.js?v=4"></script>
 <script src="/tesla/static/js/view/settings-drivers.js?v=6"></script>
 <script src="/tesla/static/js/view/trips-place-detail.js?v=12"></script>

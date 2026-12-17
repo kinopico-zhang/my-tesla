@@ -1,7 +1,9 @@
-// tesla-map-adapter.js — 地图引擎层: 高德单服务商 (2026-09-25 用户点名
-// 「地图只保留高德」, 更早的多服务商切换整链退役 —— 官方源/国内镜像/
-// 本地瓦片垫片全拆, 退役棘轮见 test_map_adapter)。四个地图视图 (足迹/
-// 充电地图/实时/轨迹弹层) 统一经 mapLib 建图建层, 直通原生 AMap 对象;
+// tesla-map-adapter.js — 地图引擎层: 服务商注册表见服务端 map_providers
+// (2026-12-17 用户令「设置页支持地图供应商切换」—— 服务端已双厂商, 引擎
+// 侧百度方言随下一批落地, 本文件的渲染路仍是高德直通; 百度浏览器端 AK
+// 的候选探针 probeBaiduKey 先行住这, 引擎知识不出这个文件的纪律不变)。
+// 四个地图视图 (足迹/充电地图/实时/轨迹弹层) 统一经 mapLib 建图建层,
+// 直通原生 AMap 对象;
 // 坐标口径也归这管: 高德渲染要 GCJ-02, 视图统一喂 WGS-84 点、经
 // mapLib.gcj() 转渲染坐标。高德驾车规划 (断档补路 + 高速费估价) 同在这层;
 // 设置页「测试」钮的候选 Key 探针 (独立 iframe 装引擎, 逆地理验真伪) 也
@@ -119,6 +121,59 @@ const mapLib = (() => {
     });
   }
 
+  /* 设置页「测试」钮的百度候选 AK 探针 (2026-12-17 适配层批): 独立 iframe
+     装 BMapGL 引擎 (bootstrap 两级: api→getscript 都带 ak), 引擎起来后建
+     一张小图等 load —— load 是瓦片/config 网络请求驱动的 (不是 rAF 画帧),
+     离屏一般也能到; 到了 = 百度运行时验过 AK (getscript 对乱 AK 也照发
+     911KB, 真伪只在运行时请求上)。8 秒没 load 但引擎在: 报「引擎已装载,
+     出图未确认」按通过放行 (iOS 离屏掐网络回调的兜底, 真伪以真机地图
+     渲染为准); 引擎没起来: 直拒。45 秒总闸。 */
+  function probeBaiduKey(ak) {
+    return new Promise((resolve, reject) => {
+      const fr = document.createElement("iframe");
+      fr.src = "about:blank";
+      fr.style.cssText = "position:fixed;left:-9999px;top:0;width:220px;height:220px;border:0;";
+      let kill = 0, poll = 0;
+      const fin = (fn, arg) => { clearTimeout(kill); clearInterval(poll); fr.remove(); fn(arg); };
+      kill = setTimeout(() => fin(reject, new Error("测试超时")), 45000);
+      let booted = false;
+      const boot = async () => {
+        if (booted) return;
+        booted = true;
+        try {
+          const win = fr.contentWindow, doc = win.document;
+          await injectScript("https://api.map.baidu.com/api?v=1.0&type=webgl&ak="
+            + encodeURIComponent(ak), doc);
+          if (!win.BMapGL) {
+            const why = (doc.body ? doc.body.textContent : "").trim().slice(0, 120);
+            throw new Error(why ? `引擎没起来 — 百度说: ${why}`
+                                : "引擎没起来 (AK 不对?)");
+          }
+          const div = doc.createElement("div");
+          div.style.cssText = "width:200px;height:200px";
+          doc.body.appendChild(div);
+          const map = new win.BMapGL.Map(div);
+          map.centerAndZoom(new win.BMapGL.Point(114.05, 22.55), 13);
+          const verdict = await new Promise(res => {
+            let done = false;
+            map.addEventListener("load", () => { done = true; res("正常"); });
+            setTimeout(() => { if (!done) res(null); }, 8000);
+          });
+          if (verdict) { fin(resolve, verdict); return; }
+          fin(resolve, "引擎已装载, 出图未确认 (离屏可能被掐; AK 真伪以地图渲染为准)");
+        } catch (err) {
+          fin(reject, err);
+        }
+      };
+      fr.onload = boot;
+      poll = setInterval(() => {
+        const d = fr.contentDocument;
+        if (d && d.body) { clearInterval(poll); boot(); }
+      }, 50);
+      document.body.appendChild(fr);
+    });
+  }
+
   /* 设置页「测试」钮的候选 Key 探针 (2026-10-06 二修): 独立 iframe 里装指定
      Key/安全码的引擎, 打一发逆地理验真伪 —— 引擎脚本对格式合法的坏 Key
      照样下发, 图也照样渲染 (complete 照样触发), 真伪只在服务接口上验,
@@ -199,7 +254,7 @@ const mapLib = (() => {
     version,
     createMap, polyline, circleMarker, marker, pixel, bounds, heatMap,
     gcj, drivingSearch,
-    probeKey,
+    probeKey, probeBaiduKey,
   };
   return api;
 })();

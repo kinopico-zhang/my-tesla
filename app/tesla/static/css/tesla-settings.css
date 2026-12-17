@@ -526,3 +526,15 @@ input::placeholder { color: var(--ink-3); }
 }
 .task-restart:active { transform: scale(.97); }
 .task-restart:disabled { opacity: .4; }
+/* 服务商分段钮 (2026-12-17 适配层批): 高德/百度二选一, 选中家点亮 */
+.prov-seg { display: flex; gap: 8px; margin: 0 0 14px; }
+.prov-seg button {
+  flex: 1; font-size: 14px; padding: 9px 0; border-radius: 10px;
+  border: 1px solid var(--hairline); color: var(--ink-2);
+  background: transparent;
+}
+.prov-seg button.on {
+  color: #fff; background: var(--blue);
+  border-color: transparent; font-weight: 600;
+}
+.prov-seg button:active { transform: scale(.97); }
