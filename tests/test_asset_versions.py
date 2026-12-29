@@ -434,10 +434,11 @@ def test_guard_assets_versioned_on_shell(auth):
 
 
 def test_year_review_assets_versioned(auth):
-    """年度回顾 (3.16.0 新视图): 两份新资产都带 ?v= (year-review.js /
-    tesla-year.css), 抽屉加了导航行所以 tesla-drawer.js 升 v18。"""
+    """年度回顾 (3.16.0 新视图): 新资产都带 ?v= (year-review.js v2: 轨迹
+    改道走过之路 + 双请求解耦; tesla-year.css v1), 抽屉加了导航行所以
+    tesla-drawer.js 升 v18。"""
     html = auth.get("/tesla").text
-    for ref in ("js/view/year-review.js?v=1", "css/tesla-year.css?v=1",
+    for ref in ("js/view/year-review.js?v=2", "css/tesla-year.css?v=1",
                 "js/tesla-drawer.js?v=18"):
         assert ref in html, f"{ref} 没带版本号"
 

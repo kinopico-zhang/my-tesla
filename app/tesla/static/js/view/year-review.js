@@ -1,9 +1,9 @@
 // view/year-review.js — 年度回顾 (3.16.0): Wrapped 式故事流「我的这一年」。
-// 一次一卡 (scroll-snap proximity 纵向推进), 数据一次拉全
-// (/tesla/yearreview/api/review) + 足迹线稿 (/tracks, 纯 canvas 线稿 ——
-// 不动地图引擎/瓦片, 年度卡只要形状); ?year= 深链翻往年 (脚本装载期读参,
-// 早于 boot 洗参); 空年份单张空态卡; 费用/省钱卡由服务端 show_cost 门槛
-// 把关 (覆盖率不足整卡不渲染); 月柱与效率曲线纯 CSS/SVG (一年一次的卡,
+// 一次一卡 (scroll-snap proximity 纵向推进); 卡组数据 (/yearreview/api/
+// review) 先行出卡, 足迹线稿 (/tracks, 服务端画「走过之路」几何) 后台
+// 补进 (装饰性卡, 慢就慢来、失败整卡缺席不红脸); ?year= 深链翻往年
+// (脚本装载期读参, 早于 boot 洗参); 空年份单张空态卡; 费用/省钱卡由
+// 服务端 show_cost 门槛把关; 月柱与效率曲线纯 CSS/SVG (一年一次的卡,
 // 不进 echarts 按需注入那套); 卡片入场走 IntersectionObserver 点亮。
 /* global $, esc, getJSON, bindGestures, registerView, shellState */
 "use strict";
@@ -291,20 +291,22 @@ async function yrLoad() {
   $("#yr-loading").hidden = false;
   $("#yr-error").hidden = true;
   try {
-    const [r, t] = await Promise.all([
-      getJSON("/tesla/yearreview/api/review?" + yrParams()),
-      getJSON("/tesla/yearreview/api/tracks?" + yrParams()),
-    ]);
-    yrData = r;
-    yrStrokes = t;
-    yrRender();
+    yrData = await getJSON("/tesla/yearreview/api/review?" + yrParams());
+    yrRender();                    // 卡组先上, 不等轨迹
     yrSyncDots();
   } catch (err) {
     $("#yr-error-text").textContent = `加载失败: ${err.message}`;
     $("#yr-error").hidden = false;
+    return;
   } finally {
     $("#yr-loading").hidden = true;
   }
+  // 轨迹线稿后台补画 (装饰性卡): 慢就慢慢来, 失败就整卡不出现, 不红脸
+  try {
+    yrStrokes = await getJSON("/tesla/yearreview/api/tracks?" + yrParams());
+    yrRender();
+    yrSyncDots();
+  } catch (_e) { /* 足迹卡缺席可接受 */ }
 }
 
 bindGestures($("#yr-scroll"), { drawer: true, ptr: true, onRefresh: yrLoad });
