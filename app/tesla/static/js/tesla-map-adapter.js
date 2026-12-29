@@ -121,34 +121,56 @@ const mapLib = (() => {
     });
   }
 
-  /* 设置页「测试」钮的百度候选 AK 探针 (2026-12-17 适配层批): 独立 iframe
-     装 BMapGL 引擎 (bootstrap 两级: api→getscript 都带 ak), 引擎起来后建
-     一张小图等 load —— load 是瓦片/config 网络请求驱动的 (不是 rAF 画帧),
-     离屏一般也能到; 到了 = 百度运行时验过 AK (getscript 对乱 AK 也照发
-     911KB, 真伪只在运行时请求上)。8 秒没 load 但引擎在: 报「引擎已装载,
-     出图未确认」按通过放行 (iOS 离屏掐网络回调的兜底, 真伪以真机地图
-     渲染为准); 引擎没起来: 直拒。45 秒总闸。 */
+  /* 设置页「测试」钮的百度候选 AK 探针 (2026-12-17 适配层批; 2026-12-18
+     v16 生产实锤修复): 百度 v1.0 装载器 (api?v=1.0) 的二段 —— 真引擎
+     getscript (911KB) —— 是 document.write 注入的, 只在「解析中的文档」里
+     合法。旧路 (v15): about:blank iframe + 异步 append 装载器 → 文档已关
+     闭 + 异步外部脚本, document.write 按 HTML 规范被浏览器静默吞掉,
+     BMapGL 永远起不来 —— 任何 AK、任何浏览器都必报「引擎没起来 (AK 不
+     对?)」, 与 AK 真伪无关 (高德 2.0 装载器不走 document.write, 同款
+     iframe 探针在高德侧无此坑)。修法: 换 srcdoc, 装载器当文档内同步脚本
+     跑, document.write 落回解析器, 二段合法注入 (与官方 <script> 贴头
+     用法同构)。批3 主引擎装载同坑, 到时候也走 srcdoc 路。
+     引擎起来后建一张小图等 load —— load 是瓦片/config 网络请求驱动的
+     (不是 rAF 画帧), 离屏一般也能到; 到了 = 百度运行时验过 AK (getscript
+     对乱 AK 也照发 911KB, 真伪只在运行时请求上)。8 秒没 load 但引擎在:
+     报「引擎已装载, 出图未确认」按通过放行 (iOS 离屏掐网络回调的兜底,
+     真伪以真机地图渲染为准); 引擎 20 秒没起来: 拒 (装载链断了)。45 秒
+     总闸。 */
   function probeBaiduKey(ak) {
     return new Promise((resolve, reject) => {
       const fr = document.createElement("iframe");
-      fr.src = "about:blank";
+      // srcdoc 单引号包 HTML, 里面用双引号; ak encodeURIComponent 过。
+      // 首段 onerror 抑制器: 帧是即抛即弃的探针, 百度引擎的遥测回调
+      // (logCbk*) 在帧被拆后会空引用炸 uncaught —— 帧内吞掉, 不污染
+      // 宿主页的「零 JS 错」口径 (探针自己的失败走 try/catch + 超时, 不
+      // 指望 uncaught)
+      fr.srcdoc = '<script>window.onerror = () => true;</script>'
+        + '<script src="https://api.map.baidu.com/api?v=1.0&type=webgl&ak='
+        + encodeURIComponent(ak) + '"></script>';
       fr.style.cssText = "position:fixed;left:-9999px;top:0;width:220px;height:220px;border:0;";
-      let kill = 0, poll = 0;
-      const fin = (fn, arg) => { clearTimeout(kill); clearInterval(poll); fr.remove(); fn(arg); };
+      let kill = 0, poll = 0, engineKill = 0;
+      const fin = (fn, arg) => {
+        clearTimeout(kill); clearTimeout(engineKill); clearInterval(poll);
+        /* 拆帧分两步: 百度的遥测是循环打点 (jsapi_log 的 logCbk JSONP +
+           引擎滞后初始化), verdict 出完还在路上 —— 帧一拆, 晚到的回调撞
+           空引用炸 uncaught。先立即导航进「墓地」空文档 (带 onerror 抑制
+           器: 用户控制台不再报; 导航顺带作废旧文档挂起的回调), 1.5s 后
+           再拆元素。CDP 级的第三方异常探针侧无法全消, 属引擎内部
+           噪音不算页面错误 */
+        fr.srcdoc = '<script>window.onerror = () => true;</script>';
+        setTimeout(() => fr.remove(), 1500);
+        fn(arg);
+      };
       kill = setTimeout(() => fin(reject, new Error("测试超时")), 45000);
       let booted = false;
       const boot = async () => {
         if (booted) return;
+        const win = fr.contentWindow;
+        if (!win || !win.BMapGL) return;   // 二段还在路上, 等下一轮 poll/onload
         booted = true;
         try {
-          const win = fr.contentWindow, doc = win.document;
-          await injectScript("https://api.map.baidu.com/api?v=1.0&type=webgl&ak="
-            + encodeURIComponent(ak), doc);
-          if (!win.BMapGL) {
-            const why = (doc.body ? doc.body.textContent : "").trim().slice(0, 120);
-            throw new Error(why ? `引擎没起来 — 百度说: ${why}`
-                                : "引擎没起来 (AK 不对?)");
-          }
+          const doc = win.document;
           const div = doc.createElement("div");
           div.style.cssText = "width:200px;height:200px";
           doc.body.appendChild(div);
@@ -165,11 +187,12 @@ const mapLib = (() => {
           fin(reject, err);
         }
       };
+      // 装载链闸: 20 秒没见 BMapGL = 二段没落地 (网络不通/百度改了装载器)
+      engineKill = setTimeout(() => {
+        if (!booted) fin(reject, new Error("引擎没起来 (网络不通或接口有变?)"));
+      }, 20000);
       fr.onload = boot;
-      poll = setInterval(() => {
-        const d = fr.contentDocument;
-        if (d && d.body) { clearInterval(poll); boot(); }
-      }, 50);
+      poll = setInterval(boot, 50);   // WebKit: onload 不保证, 轮询双保险
       document.body.appendChild(fr);
     });
   }

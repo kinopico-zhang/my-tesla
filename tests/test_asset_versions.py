@@ -50,7 +50,12 @@ def test_guard_assets_versioned_on_shell(auth):
                                                          #   v21: 驾驶员筛选并播放条行 + 进度条封顶
                                                          #   220px + 日期浮标去磨砂 (性能);
                                                          #   v20: 播放条挪地图卡外脚下
-                   ("js/tesla-map-adapter.js", 15),       # v15: 百度候选 AK 探针 (服务商切换批)
+                   ("js/tesla-map-adapter.js", 16),       # v16: 百度探针换 srcdoc 装载
+                                                         # (二段 getscript 是 document.write,
+                                                         # 异步注入关闭文档被规范吞掉 →
+                                                         # BMapGL 永远起不来, 任何 AK
+                                                         # 必报「引擎没起来」);
+                                                         # v15: 百度候选 AK 探针 (服务商切换批)
                                                          # —— 出图一步整段退役
                                                          # (iOS 离屏 iframe 掐渲染,
                                                          # complete 永远等不来, 且
@@ -211,7 +216,9 @@ def test_guard_assets_versioned_on_shell(auth):
                    ("css/tesla-pull-refresh.css", 3),   # v3: 曲线令牌采用 (ios); v1-2 历史漏钉, 本批补上
                    ("css/tesla-filter-bar.css", 6),     # 菜单圆键退役 (#menu-key 拆净,
                                                          # #bar-row.no-chips 整条收起)
-                   ("css/tesla-settings.css", 42),   # v42: prov-seg 分段钮
+                   ("css/tesla-settings.css", 43),   # v43: 地图设置底部统一操作行
+                                                         # (.map-actions) + prov-opt 注释改向导专属;
+                                                         # v42: prov-seg 分段钮
                                                          #   内容区 + 高 52/衬 8);
                                                          #   v40: ptpl v19 批 (保存键规则随保存退役 +
                                                          #   输入域高 60/衬 10);
@@ -389,7 +396,9 @@ def test_guard_assets_versioned_on_shell(auth):
                                                          #   v4: bindGestures 回 drawer
                    ("js/view/settings-drivers.js", 6),  # v6: 加载失败 toast (别装空列表);
                                                          # v5: 左滑三钮 + 行内改名 (v4: bindGestures)
-                   ("js/view/settings-map.js", 21),  # v21: 服务商切换+百度两卡
+                   ("js/view/settings-map.js", 22),  # v22: 服务商下拉 + 底部统一
+                                                         #   测试/保存 (四卡按钮行退役)
+                                                         # v21: 服务商切换+百度两卡
                                                          # v19: 折叠块整链退役
                                                          # (HOWTO_*/mdItems 下岗);
                                                          # v18: markdown 一条一行

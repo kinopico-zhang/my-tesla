@@ -38,7 +38,7 @@
 <link rel="stylesheet" href="/tesla/static/css/tesla-chargemap-map.css?v=11">
 <link rel="stylesheet" href="/tesla/static/css/tesla-live-page.css?v=4">
 <link rel="stylesheet" href="/tesla/static/css/tesla-live-driving.css?v=20">
-<link rel="stylesheet" href="/tesla/static/css/tesla-settings.css?v=42">
+<link rel="stylesheet" href="/tesla/static/css/tesla-settings.css?v=43">
 <link rel="stylesheet" href="/tesla/static/css/tesla-shell-floor.css?v=14">
 </head>
 <body>
@@ -763,19 +763,18 @@
       <div class="view-scroll" id="mapset-scroll">
         <div class="sec-head"><h2>地图设置</h2></div>
         <!-- 整体两个部分 (2026-12-17 用户令「先选地图服务商, 选好之后下面的
-             key 配置界面跟着联动」): ①服务商选择卡 (高德/百度二选一, 点选即
-             存库 —— worker 每轮现读 provider+key, 切换零重启); ②钥匙配置
-             (跟随所选家显隐, 各家的 Key/测试闸独立) -->
+             key 配置界面跟着联动」; 2026-12-18 用户令「切换改成下拉菜单,
+             测试/保存统一放在下面」): ①服务商卡换 <select> (点选即存口径
+             不变 —— worker 每轮现读 provider+key, 切换零重启); ②钥匙配置
+             (跟随所选家显隐), 测试/保存全页一对钉在钥匙卡下面 -->
         <section class="card">
           <h2>地图服务商</h2>
-          <div class="prov-opts">
-            <button type="button" id="prov-amap" class="prov-opt on">
-              <span>高德</span><span class="po-check"></span>
-            </button>
-            <button type="button" id="prov-baidu" class="prov-opt">
-              <span>百度</span><span class="po-check"></span>
-            </button>
-          </div>
+          <label><span>服务商</span>
+            <select id="prov-select">
+              <option value="amap">高德</option>
+              <option value="baidu">百度</option>
+            </select>
+          </label>
         </section>
         <div id="amap-cards">
         <section class="card">
@@ -787,22 +786,11 @@
             <label><span>Key</span><input type="text" id="amap-key" autocomplete="off" spellcheck="false"></label>
             <label><span>安全码</span><input id="amap-code" type="password" autocomplete="new-password"></label>
           </div>
-          <!-- 保存 + 测试并排 (2026-10-06 用户点名「添加两个测试按钮」+ 同日
-               追点「只有测试正常才能保存」): 测试测框里的候选 Key, 通过
-               (只显示「正常」) 才解锁保存; 输入一变重新锁上 -->
-          <div class="btn-row">
-            <button type="button" class="primary" id="amap-save">保存</button>
-            <button type="button" class="plain" id="amap-test">测试</button>
-          </div>
         </section>
         <section class="card">
           <h2>足迹道路拟合</h2>
           <div>
             <label><span>Web 服务 Key</span><input type="password" id="amap-web-key" autocomplete="new-password"></label>
-          </div>
-          <div class="btn-row">
-            <button type="button" class="primary" id="amap-web-save">保存</button>
-            <button type="button" class="plain" id="amap-web-test">测试</button>
           </div>
         </section>
         </div>
@@ -812,21 +800,22 @@
           <div>
             <label><span>浏览器端 AK</span><input type="text" id="baidu-js-ak" autocomplete="off" spellcheck="false"></label>
           </div>
-          <div class="btn-row">
-            <button type="button" class="primary" id="baidu-js-save">保存</button>
-            <button type="button" class="plain" id="baidu-js-test">测试</button>
-          </div>
         </section>
         <section class="card">
           <h2>足迹道路拟合</h2>
           <div>
             <label><span>服务端 AK</span><input type="password" id="baidu-server-ak" autocomplete="new-password"></label>
           </div>
-          <div class="btn-row">
-            <button type="button" class="primary" id="baidu-srv-save">保存</button>
-            <button type="button" class="plain" id="baidu-srv-test">测试</button>
-          </div>
         </section>
+        </div>
+        <!-- 底部统一操作行 (2026-12-18 用户令「测试, 保存统一放在下面」):
+             两家四卡的卡内 [保存][测试] 按钮行整组退役, 全页共用一对 ——
+             「测试」一次测当前家两把候选 (空框回落现值, 全过才解锁),
+             「保存」一发存当前家全部字段 (留空 = 保持), 副作用分家照旧
+             (高德显示件动了重装引擎, 服务端 key 动了踢 worker) -->
+        <div class="btn-row map-actions">
+          <button type="button" class="plain" id="map-test">测试</button>
+          <button type="button" class="primary" id="map-save">保存</button>
         </div>
       </div>
     </section>
@@ -1234,7 +1223,7 @@
 <script src="/tesla/static/js/track-animation.js?v=3"></script>
 <script src="/tesla/static/js/trip-playback.js?v=2"></script>
 <script src="/tesla/static/js/tesla-common.js?v=6"></script>
-<script src="/tesla/static/js/tesla-map-adapter.js?v=15"></script>
+<script src="/tesla/static/js/tesla-map-adapter.js?v=16"></script>
 <script src="/tesla/static/js/tesla-shell.js?v=1"></script>
 <script src="/tesla/static/js/tesla-navigation.js?v=4"></script>
 <script src="/tesla/static/js/tesla-viewport.js?v=4"></script>
@@ -1296,7 +1285,7 @@
 <script src="/tesla/static/js/view/live-page.js?v=9"></script>
 <script src="/tesla/static/js/view/live-driving.js?v=13"></script>
 <script src="/tesla/static/js/view/settings-db.js?v=5"></script>
-<script src="/tesla/static/js/view/settings-map.js?v=21"></script>
+<script src="/tesla/static/js/view/settings-map.js?v=22"></script>
 <script src="/tesla/static/js/tesla-swipe-delete.js?v=4"></script>
 <script src="/tesla/static/js/view/settings-drivers.js?v=6"></script>
 <script src="/tesla/static/js/view/trips-place-detail.js?v=12"></script>
