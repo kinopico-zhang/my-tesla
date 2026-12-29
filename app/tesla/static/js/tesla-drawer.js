@@ -34,6 +34,7 @@ const NAV_GROUPS = [
     { key: "tripstats", lb: "行程统计" },
     { key: "groups", lb: "行程分组" },
     { key: "map", lb: "足迹地图" },
+    { key: "yearreview", lb: "我的 " + new Date().getFullYear() },   // 3.16.0 年度回顾
   ] },
   { ic: "grp-charging", lb: "充电", items: [
     { key: "charging", lb: "充电记录" },
@@ -61,6 +62,7 @@ const DRW_ICONS = {
   tripstats: "<path d='M22 12h-4l-3 9L9 3l-3 9H2' />",
   groups: "<path d='m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z' /><path d='m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65' /><path d='m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65' />",
   map: "<path d='M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z' /><path d='M15 5.764v15' /><path d='M9 3.236v15' />",
+  yearreview: "<path d='M8 2v4' /><path d='M16 2v4' /><rect width='18' height='18' x='3' y='4' rx='2' /><path d='M3 10h18' />",
   charging: "<path d='M15 7h1a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-2' /><path d='M6 7H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h1' /><path d='m11 7-3 5h4l-3 5' /><line x1='22' x2='22' y1='11' y2='13' />",
   stats: "<path d='M3 3v16a2 2 0 0 0 2 2h16' /><path d='M18 17V9' /><path d='M13 17V5' /><path d='M8 17v-3' />",
   battery: "<rect width='16' height='10' x='2' y='8' rx='2' ry='2' /><line x1='22' x2='22' y1='11' y2='13' /><line x1='6' x2='6' y1='12' y2='12' /><line x1='10' x2='10' y1='12' y2='12' /><line x1='14' x2='14' y1='12' y2='12' />",

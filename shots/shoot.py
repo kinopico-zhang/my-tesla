@@ -125,6 +125,9 @@ READY = {
                        ".hidden",
     "changelog": "document.querySelectorAll('#cl-list > *').length > 0 "
                  "&& document.querySelector('#loading').hidden",
+    # 年度回顾: 封面大数字落定 + 首卡入场 (故事流首页就有真数据)
+    "yearreview": "document.querySelectorAll('#yr-flow .yr-card.on').length > 0"
+                  " && document.querySelector('#yr-loading').hidden === true",
 }
 # 各视图收尾缓冲 (地图/图表类要等贴图和 canvas 动画); live 是驾驶态地图
 # (LIVE_DRIVE=1 起服): 蓝点 + 速度色轨迹 + 瓦片, 与行程弹层同款缓冲

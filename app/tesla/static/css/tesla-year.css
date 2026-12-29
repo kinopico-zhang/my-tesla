@@ -1,0 +1,98 @@
+/* tesla-year.css — 年度回顾 (3.16.0): Wrapped 式故事流。一次一卡
+   (scroll-snap proximity), 卡片整屏暗场居中, 大数字叙事; 入场 =
+   IntersectionObserver 点 .on (淡入上浮, 与全 app 动效令牌同源)。
+   图表遵循仓规: 单色系 (蓝), 细柱 4px 圆角数据端, 2px+ 间隔, 文字全走
+   墨色令牌 (数字不上色), 轴线退后; 触屏无 hover, 月柱点选读数。 */
+#view-yearreview {
+  --blue: #3987e5;      /* 轨迹/柱色 (与足迹页轨迹线一致) */
+  --amber: #ff9f0a;     /* 同比不完整标注 */
+}
+
+/* 故事流: 滚动口贴卡推进 (proximity 不强制, 长卡不被陷阱卡住) */
+#yr-scroll { scroll-snap-type: y proximity; }
+
+.sec-head { display: flex; align-items: baseline; gap: 8px; padding: 0 16px 4px; }
+.sec-head h2 { font-size: 26px; font-weight: 700; letter-spacing: -.5px; }
+
+/* 卡: 近满屏 (扣掉标题/进度点/底部让位), 内容垂直居中 */
+.yr-card {
+  scroll-snap-align: start;
+  min-height: calc(var(--shell-h, 100dvh) - 170px);
+  padding: 20px 22px 32px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: stretch;
+  text-align: center;
+  opacity: 0;
+  transform: translateY(18px);
+}
+.yr-card.on {
+  opacity: 1;
+  transform: none;
+  transition: opacity .5s var(--ease-ios), transform .5s var(--ease-ios);
+}
+
+.yr-kicker { font-size: 15px; color: var(--ink-2); margin-bottom: 14px; }
+.yr-note { font-size: 13px; color: var(--ink-3); margin-top: 16px; line-height: 1.6; }
+.yr-flag { display: block; color: var(--amber); margin-top: 4px; }
+.yr-place { font-size: 30px; font-weight: 700; color: var(--ink-1); line-height: 1.3; }
+.yr-route { font-size: 17px; color: var(--ink-1); margin-top: 10px; line-height: 1.5; }
+
+.yr-hero { display: flex; align-items: baseline; justify-content: center; gap: 8px; }
+.yr-num { font-size: 72px; font-weight: 700; color: var(--ink-1); line-height: 1.05;
+          font-variant-numeric: tabular-nums; letter-spacing: -1px; }
+.yr-hero.sm .yr-num { font-size: 52px; }
+.yr-unit { font-size: 18px; color: var(--ink-2); }
+
+.yr-duo { display: flex; justify-content: center; gap: 48px; }
+.yr-duo > div { display: flex; flex-direction: column; align-items: center; }
+.yr-duo .yr-num.sm { font-size: 44px; }
+
+/* 月柱: 细柱, 4px 圆角数据端 (贴基线), 柱间 6px; 点选读数 */
+.yr-bars { display: flex; align-items: flex-end; gap: 6px; height: 170px; margin-top: 8px; }
+.yr-bar { flex: 1; height: 100%; padding: 0; border: 0; background: none;
+          display: flex; flex-direction: column; justify-content: flex-end; }
+.yr-bar i { display: block; height: calc(var(--h, 0) * 1%); background: var(--blue);
+            opacity: .45; border-radius: 4px 4px 0 0; transition: opacity .2s; }
+.yr-bar.on i { opacity: 1; }
+.yr-bar.gap i { height: 2px; opacity: .18; }
+.yr-bar span { font-size: 10px; color: var(--ink-3); padding-top: 6px; }
+.yr-bars-lb { font-size: 14px; color: var(--ink-1); margin-top: 12px;
+              font-variant-numeric: tabular-nums; }
+
+/* 同比: 横向双条 (量级对比, 单色两档明度) */
+.yr-cmp { display: flex; flex-direction: column; gap: 14px; margin-top: 8px; }
+.yr-cmp-row { display: grid; grid-template-columns: 56px 1fr 92px; align-items: center; gap: 10px; }
+.yr-cmp-y { font-size: 13px; color: var(--ink-3); text-align: right; }
+.yr-cmp-row i { display: block; height: 26px; width: calc(var(--w, 0) * 1%);
+                background: var(--blue); border-radius: 4px; }
+.yr-cmp-row.prev i { opacity: .45; }
+.yr-cmp-k { font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+
+/* 效率曲线: SVG 2px 线, 点 3.5r 带底色环, 轴线退后; 极值点直标 */
+.yr-eff { width: 100%; height: auto; margin-top: 6px; overflow: visible; }
+.yr-eff polyline { fill: none; stroke: var(--blue); stroke-width: 2;
+                   stroke-linejoin: round; stroke-linecap: round; }
+.yr-eff-dots circle { fill: var(--bg); stroke: var(--blue); stroke-width: 2; }
+.yr-eff-axis { stroke: var(--hairline); stroke-width: 1; }
+.yr-eff-lb { font-size: 11px; fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+
+/* 足迹线稿: 纯 canvas, 颜色吃 color 令牌 (JS 读 computed color) */
+.yr-canvas { width: 100%; aspect-ratio: 4 / 3; color: var(--blue); }
+
+/* 进度点: 列右缘竖排, 活动点拉长成短胶囊 */
+#yr-dots { position: absolute; right: 7px; top: 50%; transform: translateY(-50%);
+           display: flex; flex-direction: column; gap: 7px; z-index: 5; }
+#yr-dots i { width: 4px; height: 6px; border-radius: 2px; background: var(--ink-3);
+             opacity: .5; transition: height .25s var(--ease-ios), background .25s; }
+#yr-dots i.on { height: 16px; background: var(--blue); opacity: 1; }
+
+/* 状态件 (加载/错误): 居中暗场, spin 复用壳全局 */
+.yr-state { padding: 90px 16px; text-align: center; color: var(--ink-2); font-size: 14px; }
+.yr-state .spin { margin: 0 auto 12px; }
+#yr-retry { margin-top: 14px; padding: 8px 24px; border: 0; border-radius: 10px;
+            background: var(--blue); color: #fff; font-size: 14px; }
+
+/* 空态/尾卡多留一口氣 */
+.yr-empty, .yr-tail { min-height: calc(var(--shell-h, 100dvh) - 170px); }

@@ -206,3 +206,23 @@ def test_floor_css_loads_last(auth):
     assert "max-width: 760px" in page                # 充电默认宽 (view-scroll)
     assert page.count(".view-scroll { max-width: 920px; }") == 2   # 两张统计页
     assert "#view-changelog > .view-scroll" in page
+
+
+def test_year_review_lifecycle(auth):
+    """年度回顾视图 (3.16.0): registerView 注册, review/tracks 两路取数,
+    深链年参在装载期读 (早于 boot 洗参), 首进才拉, 足迹 canvas 可见才画
+    (hidden 段 0×0 的老坑), 手势面与其他视图同款; 月柱点选读数。"""
+    js = page_js(auth, SHELL)
+    assert 'registerView("yearreview"' in js
+    assert "yrBooted" in js                         # 首次进视图才拉
+    assert '"/tesla/yearreview/api/review?"' in js
+    assert '"/tesla/yearreview/api/tracks?"' in js
+    assert 'URLSearchParams(location.search).get("year")' in js   # 深链 ?year=
+    assert "yrMaybeDraw()" in js                    # canvas 首次可见才画
+    assert 'bindGestures($("#yr-scroll"), { drawer: true, ptr: true, onRefresh: yrLoad })' in js
+    assert '.closest(".yr-bar")' in js              # 月柱点选 (触屏无 hover)
+    page = served_page(auth, SHELL)
+    for token in ('data-view="yearreview"', 'id="yr-scroll"', 'id="yr-flow"',
+                  'id="yr-dots"', 'id="yr-title"', 'id="yr-retry"',
+                  "tesla-year.css"):
+        assert token in page, f"年度回顾缺标记 {token}"

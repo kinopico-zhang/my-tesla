@@ -36,7 +36,8 @@ from .tesla.routers import (charging as charging_routes,
                             map as map_routes, pages,
                             settings as settings_routes,
                             tasks as tasks_routes,
-                            trips as trips_routes)
+                            trips as trips_routes,
+                            year_review as year_review_routes)
 
 
 @asynccontextmanager
@@ -86,6 +87,7 @@ app.include_router(pages.router)
 app.include_router(charging_routes.charging)
 app.include_router(map_routes.mapapi)
 app.include_router(trips_routes.trips)
+app.include_router(year_review_routes.router)
 app.include_router(live_routes.live)
 app.include_router(settings_routes.settingsapi)
 app.include_router(tasks_routes.tasksapi)

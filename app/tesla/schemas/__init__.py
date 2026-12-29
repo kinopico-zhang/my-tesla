@@ -85,6 +85,16 @@ from .trip_stats_schemas import (
     TripMonthlyStat,
     TripStatsSummary,
 )
+from .year_review_schemas import (
+    YearCharging,
+    YearCompare,
+    YearLongest,
+    YearMonth,
+    YearReview,
+    YearSavings,
+    YearSummary,
+    YearTopPlace,
+)
 
 __all__ = [
     "AmapConfig", "AmapKeyTest", "AmapKeyTestIn", "AmapSettings",
@@ -111,4 +121,6 @@ __all__ = [
     "TripMonthlyStat",
     "TripRegions", "TripStatsSummary",
     "TripTollIn", "TripTrack", "TripsPage",
+    "YearCharging", "YearCompare", "YearLongest", "YearMonth", "YearReview",
+    "YearSavings", "YearSummary", "YearTopPlace",
 ]

@@ -272,7 +272,8 @@ def test_guard_assets_versioned_on_shell(auth):
                                                          #   补进族规则 (v8: 左缘边条 40px)
                    ("js/tesla-navigation.js", 4),       # v4: 足迹地图闸 (navigate 拦旁路);
                                                          #   v3: 视图直挂 hidden + 冷启首跳藏净
-                   ("js/tesla-drawer.js", 17),    # v17: 足迹闸判据跟服务商
+                   ("js/tesla-drawer.js", 18),    # v18: 年度回顾入行程组 (我的 <年>, 3.16.0);
+                                                         #   v17: 足迹闸判据跟服务商
                                                          #   localStorage 记位, 左缘呼出
                                                          #   让位 #menu-fab);
                                                          #   v15: 设置组加地点显示行 (拆独立页
@@ -432,6 +433,15 @@ def test_guard_assets_versioned_on_shell(auth):
     assert "tesla-tab-dock" not in html and "tesla-time-range" not in html
 
 
+def test_year_review_assets_versioned(auth):
+    """年度回顾 (3.16.0 新视图): 两份新资产都带 ?v= (year-review.js /
+    tesla-year.css), 抽屉加了导航行所以 tesla-drawer.js 升 v18。"""
+    html = auth.get("/tesla").text
+    for ref in ("js/view/year-review.js?v=1", "css/tesla-year.css?v=1",
+                "js/tesla-drawer.js?v=18"):
+        assert ref in html, f"{ref} 没带版本号"
+
+
 def test_count_badge_size_in_lockstep(auth):
     """三张列表页标题旁的条数副题 (共 N 次 / N 组) 是同一份样式的三处副本
     (charging-cards / groups / trips-page): 12px 用户点名字太小, 14px 还嫌
@@ -449,11 +459,11 @@ def test_count_badge_size_in_lockstep(auth):
 
 def test_page_titles_music_sized(auth):
     """页面标题加大到音乐 App 同款 (用户点名): sec-head h2 是页面级标题
-    (充电记录/行程分组/行程轨迹/两张地图页/充电统计/状态页共用), 26px/700/
-    -.5px 对齐 music 的 .pane-title; 规则在七份视图 CSS 里各有一副本 (充电卡/
-    分组/行程/足迹地图/充电地图/统计/状态驾驶), 改一份漏六份就是大小不一 ——
-    七份一起钉死。"""
+    (充电记录/行程分组/行程轨迹/两张地图页/充电统计/状态页/年度回顾共用),
+    26px/700/-.5px 对齐 music 的 .pane-title; 规则在八份视图 CSS 里各有一
+    副本 (充电卡/分组/行程/足迹地图/充电地图/统计/状态驾驶/年度回顾), 改
+    一份漏七份就是大小不一 —— 八份一起钉死。"""
     page = served_page(auth, SHELL)
     rule = ".sec-head h2 { font-size: 26px; font-weight: 700; letter-spacing: -.5px; }"
-    assert page.count(rule) == 7, "页面标题 26px 规则应有七份副本"
+    assert page.count(rule) == 8, "页面标题 26px 规则应有八份副本"
     assert ".sec-head h2 { font-size: 17px" not in page   # 小字不许回潮

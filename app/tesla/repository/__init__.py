@@ -59,6 +59,8 @@ from .place_names import (
     wipe_place_names,
 )
 from .region_tree import parse_region, region_address_ids
+from .year_review import year_review
+from .year_tracks import year_tracks
 from .trips import (
     EARTH_RADIUS_KM,
     FILL_STEP_KM,
@@ -131,4 +133,5 @@ __all__ = [
     "trip_locations", "trip_monthly",
     "trip_summary", "trip_track",
     "update_charging_cost", "wipe_place_names", "wipe_roads",
+    "year_review", "year_tracks",
 ]

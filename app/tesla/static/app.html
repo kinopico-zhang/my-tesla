@@ -39,6 +39,7 @@
 <link rel="stylesheet" href="/tesla/static/css/tesla-live-page.css?v=4">
 <link rel="stylesheet" href="/tesla/static/css/tesla-live-driving.css?v=20">
 <link rel="stylesheet" href="/tesla/static/css/tesla-settings.css?v=43">
+<link rel="stylesheet" href="/tesla/static/css/tesla-year.css?v=1">
 <link rel="stylesheet" href="/tesla/static/css/tesla-shell-floor.css?v=14">
 </head>
 <body>
@@ -417,6 +418,24 @@
            #fp-edge) 接不到 —— 这条住视图层补上缝, 与卡内边条接力覆盖到
            物理屏缘 (见 tesla-map-canvas 的 #view-map 定位) -->
       <div class="drawer-edge" id="fp-gutter" aria-hidden="true"></div>
+    </section>
+
+    <!-- 年度回顾视图 (3.16.0): Wrapped 式故事流 —— 一次一卡 (scroll-snap
+         proximity 纵向推进), 封面大数字开场; 数据一次拉全 (yearreview/api
+         的 review + tracks 两路), ?year= 深链翻往年 (脚本装载期读参, 早于
+         boot 洗参), 空年份单张空态卡; 右缘进度点跟滚; 费用/省钱卡由服务端
+         覆盖率门槛把关 (show_cost); 足迹卡是纯 canvas 线稿 (不动地图引擎)。 -->
+    <section class="view" id="view-yearreview" data-view="yearreview" hidden>
+      <div class="view-scroll" id="yr-scroll">
+        <div class="sec-head"><h2 id="yr-title">我的</h2></div>
+        <div id="yr-flow"></div>
+        <div class="yr-state" id="yr-loading" hidden><div class="spin"></div>正在读取这一年…</div>
+        <div class="yr-state" id="yr-error" hidden>
+          <div id="yr-error-text">加载失败</div>
+          <button type="button" id="yr-retry">重试</button>
+        </div>
+      </div>
+      <div id="yr-dots" aria-hidden="true"></div>
     </section>
 
     <!-- 充电记录视图 (P2); 全部 11 视图 P6 到齐, 逐视图注释在各段头 -->
@@ -1229,7 +1248,7 @@
 <script src="/tesla/static/js/tesla-viewport.js?v=4"></script>
 <script src="/tesla/static/js/tesla-pull-refresh.js?v=3"></script>
 <script src="/tesla/static/js/tesla-gesture.js?v=10"></script>
-<script src="/tesla/static/js/tesla-drawer.js?v=17"></script>
+<script src="/tesla/static/js/tesla-drawer.js?v=18"></script>
 <script src="/tesla/static/js/tesla-car-switcher.js?v=6"></script>
 <script src="/tesla/static/js/tesla-filter-bar.js?v=8"></script>
 <script src="/tesla/static/js/tesla-paged-list.js?v=1"></script>
@@ -1292,6 +1311,7 @@
 <script src="/tesla/static/js/view/settings-places.js?v=13"></script>
 <script src="/tesla/static/js/view/settings-place-display.js?v=6"></script>
 <script src="/tesla/static/js/view/settings-tasks.js?v=1"></script>
+<script src="/tesla/static/js/view/year-review.js?v=1"></script>
 <script src="/tesla/static/js/view/settings-account.js?v=6"></script>
 <script src="/tesla/static/js/tesla-app-boot.js?v=4"></script>
 </body>
