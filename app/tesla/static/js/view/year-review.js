@@ -342,6 +342,19 @@ async function yrInitCardMap(holder) {
           const o = tierOpts(map.getZoom());
           lines.forEach(l => l.setOptions(o));
         });
+        // 点亮动画 (3.18.0 续 27, 用户点名「一条一条路被点亮」): 全部线
+        // 先藏起, 按时间序 (strokes 本就按行程开始时间排) 逐批 show ——
+        // 走过的路一段一段被点亮, 亮完再拉全览
+        lines.forEach(l => l.hide());
+        let li = 0;
+        const per = Math.max(4, Math.ceil(lines.length / 150));   // ~2.4s 扫完
+        const reveal = () => {
+          for (let k = 0; k < per && li < lines.length; k++, li++) {
+            lines[li].show();
+          }
+          if (li < lines.length) requestAnimationFrame(reveal);
+        };
+        requestAnimationFrame(reveal);
         // 视野 (3.18.0 续 26, 用户点名「最后一帧应该是全览」): 起手落
         // 质心 zoom 11 (开场城市精度), 随后动画拉出到全年包围框定格 —
         // 开场看得清路, 收尾看得到全年版图, 中间是平滑镜头
@@ -358,7 +371,7 @@ async function yrInitCardMap(holder) {
           map.setZoomAndCenter(11, mapLib.gcj([sx / n, sy / n]));
           setTimeout(() => {
             map.setBounds(mapLib.bounds([west, south, east, north]));
-          }, 600);
+          }, 3200);   // 等点亮扫完 (约 2.4s) 再拉全览
         }
         yrMaps.n_footprint = lines.length;
       } else if (kind === "chstations" && yrData.charge_stations) {
