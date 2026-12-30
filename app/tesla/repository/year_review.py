@@ -23,17 +23,18 @@ TOP_PLACES: Final = 5             # 常到访地点条数
 def _addr_label(addr: Address | None, with_city: bool = False) -> str:
     """地址给年度卡看的形态: 短名优先, 没有走清洗链 (与行程列表兜底同款)。
     with_city (3.18.0 续 25, 用户点名「每个站前面加上 xx市」): 站名前拼
-    城市前缀 (city 无「市」尾自动补), 没城市如实不加。"""
+    城市前缀。city 列混着市/区/县/镇 (TeslaMate 地址库如实存, 海珠区/
+    香洲区/曼旦村都有 —— 续 28 用户实锤「海珠区市」不可能): 只认市级
+    (以市尾的如 衡阳市/广州市 原样用; 其他一律不当前缀拼, 免得闹
+    「区市」笑话)。"""
     if addr is None:
         return "未知位置"
     name = addr.name or _clean_addr(addr.display_name)
     if not with_city:
         return name
     city = (addr.city or "").strip()
-    if not city:
-        return name
     if not city.endswith("市"):
-        city += "市"
+        return name    # 区/县/镇/村: 不当城市拼 (宁缺毋滥)
     return f"{city}·{name}"
 
 
