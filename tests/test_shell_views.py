@@ -222,7 +222,7 @@ def test_year_review_lifecycle(auth):
     assert '"/tesla/yearreview/api/review?"' in js
     assert '"/tesla/yearreview/api/tracks?"' in js
     assert 'URLSearchParams(location.search).get("year")' in js   # 深链 ?year=
-    assert "yrDrawAll()" in js                      # canvas 视图可见才画
+    assert "yrInitCardMap(holder)" in js            # 地图卡进视野才建 (引擎懒加载)
     assert 'bindGestures($("#yr-scroll"), { drawer: true, ptr: true, onRefresh: yrLoad })' in js
     assert '.closest(".yr-bar")' in js              # 月柱点选 (触屏无 hover)
     page = served_page(auth, SHELL)

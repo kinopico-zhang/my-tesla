@@ -1,4 +1,4 @@
-/* tesla-year.css — 年度回顾 (3.16.0; 3.17.0 配图+吸附; 3.18.0 压高居中+暗色轮廓地图):
+/* tesla-year.css — 年度回顾 (3.16.0; 3.17.0 配图+吸附; 3.18.0 压高居中+引擎暗图):
    一次一卡 mandatory 吸附 + scroll-snap-stop: always (一次滑动翻一页,
    用户点名「不要滑到一半退回来」); 图表自绘: 月柱 (细柱 4px 圆角数据端,
    柱间 6px, 点柱读数) / 同比逐月双柱 / 温度·电耗散点 (2px 轴线退后) /
@@ -101,10 +101,10 @@
 .yr-sc-axis { stroke: var(--hairline); stroke-width: 1; }
 .yr-sc-t { font-size: 10px; fill: var(--ink-3); }
 
-/* canvas 图 (路线 / 地点位 / 足迹热力): 颜色吃 color 令牌 (JS 读 computed) */
-.yr-map { width: 100%; aspect-ratio: 4 / 3; color: var(--blue); margin-top: 10px;
-           border: 1px solid var(--hairline); border-radius: 12px; }
-.yr-fp { aspect-ratio: 4 / 3; }
+/* 引擎地图卡 (高德暗色底图, 充电地图同款 mapLib 建): 暗底自带,
+   圆角容器收口; 底图未就绪时容器占位同尺寸 (aspect-ratio 撑高) */
+.yr-amap { width: 100%; aspect-ratio: 4 / 3; margin-top: 10px;
+            border-radius: 12px; overflow: hidden; background: #101216; }
 
 /* 进度点: 列右缘竖排, 活动点拉长成短胶囊 */
 #yr-dots { position: absolute; right: 7px; top: 50%; transform: translateY(-50%);

@@ -5,8 +5,9 @@
 // 后台补画; 抽屉「年度回顾」一级组的年份叶行 = 伪视图 yr-<年> (同段
 // 不同年, 本文件注册), ?year= 深链翻往年 (装载期读参, 早于 boot 洗参);
 // 图表全自绘: 月柱 (点柱读数) / 同比逐月双柱 / 温度·电耗散点 / top5
-// 横条 / 路线·地点·充电位 canvas —— 不进 echarts (一年开一次的卡)。
-/* global $, esc, getJSON, bindGestures, registerView, shellState, YR_YEARS */
+// 横条 / 引擎地图 —— 不进 echarts (一年开一次的卡)。
+/* global $, esc, getJSON, bindGestures, registerView, shellState, YR_YEARS,
+          mapLib */
 "use strict";
 
 const YR_YEAR_PARAM = new URLSearchParams(location.search).get("year");
@@ -15,7 +16,6 @@ const YR_INT_RE = /^\d{4}$/;
 let yrBooted = false;    // 首进才拉
 let yrData = null;       // review 载荷 (渲染/点柱复用)
 let yrStrokes = null;    // 足迹热力线稿
-let yrDrawn = false;     // 足迹 canvas 画过没有 (视图可见才有宽)
 let yrIO = null;         // 卡片入场观察器 (重渲染时换新)
 // 深链年份: 装载期读 ?year= (boot 洗参前), 非四位数字不当数;
 // 抽屉年份叶行走 yrShow() 现改
@@ -70,7 +70,7 @@ function yrLongest(l) {
     <div class="yr-hero sm"><span class="yr-num">${yrInt(l.km)}</span><span class="yr-unit">km</span></div>
     <p class="yr-route">${esc(l.start)} → ${esc(l.end)}</p>
     <p class="yr-note">${esc(l.date)}</p>
-    ${l.route.length >= 2 ? '<canvas id="yr-route" class="yr-map" data-pts="route"></canvas>' : ""}`);
+    ${l.route.length >= 2 ? '<div class="yr-amap" data-kind="route"></div>' : ""}`);
 }
 
 function yrPlaces(ps) {
@@ -83,7 +83,7 @@ function yrPlaces(ps) {
         <i style="--w:${Math.max(8, Math.round(p.trips / max * 100))}"></i>
         <span class="yr-hbar-v">${yrInt(p.trips)} 回</span></div>`).join("")}
     </div>
-    ${hasMap ? '<canvas id="yr-places" class="yr-map" data-pts="places"></canvas>' : ""}`);
+    ${hasMap ? '<div class="yr-amap" data-kind="places"></div>' : ""}`);
 }
 
 function yrMonthsCard(ms) {
@@ -162,12 +162,12 @@ function yrCharging(c, cps) {
       <div><span class="yr-num sm">${yrInt(c.kwh_added)}</span><span class="yr-unit">kWh</span></div>
     </div>
     <p class="yr-note">平均每次 ${c.sessions ? Math.round(c.kwh_added / c.sessions) : "—"} kWh</p>
-    ${hasMap ? '<canvas id="yr-chmap" class="yr-map" data-pts="charge"></canvas><p class="yr-chart-cap">常去的充电点 (圆越大次数越多)</p>' : ""}`);
+    ${hasMap ? '<div class="yr-amap" data-kind="charge"></div><p class="yr-chart-cap">常去的充电点 (圆越大次数越多)</p>' : ""}`);
 }
 
 function yrFootprint(strokes, s) {
   return yrCard(`<p class="yr-kicker">这一年的足迹</p>
-    <canvas id="yr-canvas" class="yr-map yr-fp" aria-label="全年轨迹热力线稿"></canvas>
+    <div class="yr-amap" data-kind="footprint"></div>
     <p class="yr-note">${yrInt(strokes.length)} 段车辙 · ${yrInt(s.km)} km · 常走的路更亮</p>`);
 }
 
@@ -207,165 +207,87 @@ function yrRender() {
     parts = cardFns.map(f => f()).join("");
   }
   const flow = $("#yr-flow");
+  yrDestroyMaps();
   flow.innerHTML = parts;
   const cards = [...flow.querySelectorAll(".yr-card")];
   $("#yr-dots").innerHTML = cards.map((_, i) => `<i data-i="${i}"></i>`).join("");
   if (yrIO) yrIO.disconnect();
   yrIO = new IntersectionObserver(es => {
-    es.forEach(x => { if (x.isIntersecting) x.target.classList.add("on"); });
+    es.forEach(x => {
+      if (!x.isIntersecting) return;
+      x.target.classList.add("on");
+      const holder = x.target.querySelector(".yr-amap");
+      if (holder && !holder.dataset.mapped) yrInitCardMap(holder);
+    });
   }, { root: $("#yr-scroll"), threshold: 0.4 });
   cards.forEach(c => yrIO.observe(c));
-  yrDrawn = false;
-  yrDrawAll();
 }
 
-/* ---------------- 画布: 暗色轮廓底 (3.18.0 同日改版) ----------------
-   400×300 逻辑尺寸 (CSS 拉伸); 深色底 + 极淡经纬网格给一点地图感 ——
-   用户令「只勾勒一个轮廓, 不要那么多信息, 暗风格」(高德瓦片底图上线
-   半日即拆: 信息太杂颜色不对, mapbg 端点随之退役)。几何用包围盒等比
-   投影, 北在上 (首发版墨卡托投影 y 轴符号写反 = 足迹上下颠倒实锤,
-   本版回归 3.17 的正向投影)。 */
-const YR_MAP_W = 400, YR_MAP_H = 300;
+/* ---------------- 地图卡: 真引擎 (充电地图同款 mapLib) ----------------
+   每卡一个暗色高德底图容器, 卡片进视野才建 (IO .on 时); 引擎脚本与 Key
+   走 mapLib.ready 全局单飞 (其他地图页共用); WGS-84 点一律 mapLib.gcj()
+   转渲染坐标; 视野 setFitView 自适应, 不再自算投影 (自绘 canvas 与
+   墨卡托/gcj 内联换算整链退役)。 */
+const yrMaps = {};      // data-kind → AMap 实例 (重渲染时 destroy 重建)
 
-function yrProject(points, pad) {
-  let west = Infinity, south = Infinity, east = -Infinity, north = -Infinity;
-  points.forEach(([lng, lat]) => {
-    if (lng < west) west = lng;
-    if (lng > east) east = lng;
-    if (lat < south) south = lat;
-    if (lat > north) north = lat;
+function yrDestroyMaps() {
+  Object.values(yrMaps).forEach(m => {
+    try { m.map.destroy(); } catch (_e) { /* 已随 DOM 销毁则放过 */ }
   });
-  const sx = (east - west) || 1, sy = (north - south) || 1;
-  const k = Math.min((YR_MAP_W - 2 * pad) / sx, (YR_MAP_H - 2 * pad) / sy);
-  const ox = pad + ((YR_MAP_W - 2 * pad) - sx * k) / 2;
-  const oy = pad + ((YR_MAP_H - 2 * pad) - sy * k) / 2;
-  return ([lng, lat]) => [ox + (lng - west) * k, oy + (north - lat) * k];
+  Object.keys(yrMaps).forEach(k => { delete yrMaps[k]; });
 }
 
-/* 暗底 + 极淡经纬网格 (唯一的地图像素, 无瓦片无道路无标注) */
-function yrMapCtx(cv) {
-  cv.width = YR_MAP_W;
-  cv.height = YR_MAP_H;
-  const ctx = cv.getContext("2d");
-  ctx.fillStyle = "#101216";
-  ctx.fillRect(0, 0, YR_MAP_W, YR_MAP_H);
-  ctx.strokeStyle = "rgba(255,255,255,.055)";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (let x = 40; x < YR_MAP_W; x += 40) {
-    ctx.moveTo(x + .5, 0);
-    ctx.lineTo(x + .5, YR_MAP_H);
+async function yrInitCardMap(holder) {
+  const kind = holder.dataset.kind;
+  if (!yrMaps[kind] && (kind !== "footprint" || yrStrokes)) {
+    holder.dataset.mapped = "1";
+    try {
+      await mapLib.ready();   // 引擎 + Key (缺 Key: e.noKey, 卡面留白文字照出)
+      let map;
+      if (kind === "route" && yrData.longest) {
+        const route = yrData.longest.route;
+        map = mapLib.createMap(holder, { zoom: 11, center: [114.05, 22.55] });
+        const line = mapLib.polyline({
+          path: route.map(p => mapLib.gcj(p)),
+          strokeWeight: 5, strokeColor: "#3987e5",
+          strokeOpacity: 0.95, lineJoin: "round" });
+        const ends = [route[0], route[route.length - 1]];
+        const marks = ends.map((p, i) => mapLib.circleMarker({
+          center: mapLib.gcj(p), radius: 6, strokeWeight: 2,
+          strokeColor: "#fff", fillColor: i ? "#e5484d" : "#1fa349",
+          fillOpacity: 1 }));
+        map.add([line, ...marks]);
+        map.setFitView([line], false, [40, 40, 40, 40]);
+        yrMaps.n_route = marks.length + 1;
+      } else if (kind === "places" || kind === "charge") {
+        const pts = (kind === "places" ? yrData.places : yrData.charge_points)
+          .filter(p => p.lat != null && p.lng != null);
+        const valKey = kind === "places" ? "trips" : "sessions";
+        map = mapLib.createMap(holder, { zoom: 11, center: [114.05, 22.55] });
+        const maxV = Math.max(...pts.map(p => p[valKey]), 1);
+        const marks = pts.map(p => mapLib.circleMarker({
+          center: mapLib.gcj([p.lng, p.lat]),
+          radius: 4 + Math.round(Math.sqrt(p[valKey] / maxV) * 14),
+          strokeWeight: 1.5, strokeColor: "#3987e5", strokeOpacity: 0.9,
+          fillColor: "#3987e5", fillOpacity: 0.35 + 0.5 * p[valKey] / maxV }));
+        map.add(marks);
+        map.setFitView(marks, false, [40, 40, 40, 40]);
+        yrMaps[kind === "places" ? "n_places" : "n_charge"] = marks.length;
+      } else if (kind === "footprint") {
+        map = mapLib.createMap(holder, { zoom: 11, center: [114.05, 22.55] });
+        const lines = yrStrokes.map(s => mapLib.polyline({
+          path: s.map(p => mapLib.gcj(p)),
+          strokeWeight: 2, strokeColor: "#3987e5", strokeOpacity: 0.22 }));
+        map.add(lines);
+        map.setFitView(lines, false, [20, 20, 20, 20]);
+        yrMaps.n_footprint = lines.length;
+      }
+      if (map) yrMaps[kind] = { map };
+    } catch (_e) {
+      /* 引擎/Key 失败: 地图卡留白, 卡片文字数据照出 (与充电地图页
+         noKey 引导同思路, 年度卡不值得整卡红脸) */
+    }
   }
-  for (let y = 50; y < YR_MAP_H; y += 50) {
-    ctx.moveTo(0, y + .5);
-    ctx.lineTo(YR_MAP_W, y + .5);
-  }
-  ctx.stroke();
-  return ctx;
-}
-
-/* 最长一程路线: 单笔折线 + 起终点圆点 */
-function yrDrawRoute() {
-  const cv = $("#yr-route");
-  if (!cv || !yrData || !yrData.longest) return;
-  const route = yrData.longest.route;
-  if (route.length < 2) return;
-  const ctx = yrMapCtx(cv);
-  const P = yrProject(route, 20);
-  const color = getComputedStyle(cv).color;
-  ctx.lineWidth = 3;
-  ctx.lineJoin = "round";
-  ctx.lineCap = "round";
-  ctx.strokeStyle = color;
-  ctx.beginPath();
-  route.forEach(([lng, lat], i) => {
-    const pt = P([lng, lat]);
-    if (i) ctx.lineTo(pt[0], pt[1]); else ctx.moveTo(pt[0], pt[1]);
-  });
-  ctx.stroke();
-  const first = P(route[0]);
-  const last = P(route[route.length - 1]);
-  ctx.fillStyle = color;
-  [first, last].forEach(pt => {
-    ctx.beginPath();
-    ctx.arc(pt[0], pt[1], 5, 0, Math.PI * 2);
-    ctx.fill();
-  });
-}
-
-/* 透明离屏层: 几何在层上累积 (发光/半透明), 整层盖回底板 —— 直画在
-   不透明黑底上会被底色吃掉暗掉 (首发实锤「地图只有方格」) */
-function yrLayer() {
-  const layer = document.createElement("canvas");
-  layer.width = YR_MAP_W;
-  layer.height = YR_MAP_H;
-  return [layer, layer.getContext("2d")];
-}
-
-/* 地点位图 (常去地点 / 充电点): 圆径 ∝ sqrt(量), 首名直标 */
-function yrDrawDots(cvId, points, valKey, fmt) {
-  const cv = $(cvId);
-  if (!cv || !points.length) return;
-  const pts = points.filter(p => p.lat != null && p.lng != null)
-    .map(p => [p.lng, p.lat]);
-  if (pts.length < 2) return;
-  const ctx = yrMapCtx(cv);
-  const P = yrProject(pts, 24);
-  const color = getComputedStyle(cv).color;
-  const [layer, lctx] = yrLayer();
-  const maxV = Math.max(...points.map(p => p[valKey]), 1);
-  points.filter(p => p.lat != null && p.lng != null).forEach(p => {
-    const pt = P([p.lng, p.lat]);
-    const r = 3 + Math.sqrt(p[valKey] / maxV) * 11;
-    lctx.globalAlpha = 0.55 + 0.45 * p[valKey] / maxV;
-    lctx.fillStyle = color;
-    lctx.beginPath();
-    lctx.arc(pt[0], pt[1], r, 0, Math.PI * 2);
-    lctx.fill();
-  });
-  ctx.drawImage(layer, 0, 0);
-  const top = points[0];
-  const tp = P([top.lng, top.lat]);
-  ctx.font = "12px -apple-system, sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillStyle = color;
-  ctx.fillText(top.name.slice(0, 12), tp[0], tp[1] - 16);
-  ctx.fillText(fmt(top), tp[0], tp[1] + 24);
-}
-
-/* 足迹热力线稿: 透明层上叠加发光 (常走的路重叠更亮), 整层盖回底板 */
-function yrDrawFootprint() {
-  const cv = $("#yr-canvas");
-  if (!cv || yrDrawn || !yrStrokes) return;
-  const ctx = yrMapCtx(cv);
-  const P = yrProject(yrStrokes.flat(), 14);
-  const color = getComputedStyle(cv).color;
-  const [layer, lctx] = yrLayer();
-  lctx.lineWidth = 1.2;
-  lctx.lineJoin = "round";
-  lctx.lineCap = "round";
-  lctx.globalCompositeOperation = "lighter";
-  lctx.strokeStyle = color;
-  lctx.globalAlpha = 0.5;
-  yrStrokes.forEach(stroke => {
-    lctx.beginPath();
-    stroke.forEach(([lng, lat], i) => {
-      const pt = P([lng, lat]);
-      if (i) lctx.lineTo(pt[0], pt[1]); else lctx.moveTo(pt[0], pt[1]);
-    });
-    lctx.stroke();
-  });
-  ctx.drawImage(layer, 0, 0);
-  yrDrawn = true;
-}
-
-function yrDrawAll() {
-  yrDrawRoute();
-  yrDrawDots("#yr-places", yrData && yrData.places || [], "trips",
-             p => `${p.trips} 回`);
-  yrDrawDots("#yr-chmap", yrData && yrData.charge_points || [], "sessions",
-             p => `${p.sessions} 次`);
-  yrDrawFootprint();
 }
 
 /* ---------------- 滚动与点选 ---------------- */
@@ -432,14 +354,13 @@ function yrShow(year) {
   const changed = yrYear !== year;
   yrYear = year;
   if (!yrBooted || changed) { yrBooted = true; yrLoad(); }
-  else yrDrawAll();
 }
 
 bindGestures($("#yr-scroll"), { drawer: true, ptr: true, onRefresh: yrLoad });
 registerView("yearreview", {
   title: `我的 ${yrYear != null ? yrYear : new Date().getFullYear()}`,
   el: $("#view-yearreview"),
-  show: () => { if (!yrBooted) { yrBooted = true; yrLoad(); } else yrDrawAll(); },
+  show: () => { if (!yrBooted) { yrBooted = true; yrLoad(); } },
   refresh: yrLoad,
 });
 /* 抽屉「年度回顾」组的年份叶行 = 伪视图: 同一段落, show 换年重拉
