@@ -64,9 +64,14 @@
 
 /* 月柱: 细柱, 4px 圆角数据端 (贴基线), 柱间 6px; 点选读数 */
 .yr-bars { display: flex; align-items: flex-end; gap: 6px; height: 112px; }
+/* 柱区走 grid (1fr 柱 + 标签行): 旧列向 flex 里 <i> 的百分比高对整个
+   按钮解析, 高柱被 flex-shrink 钳到 112-20 —— ≥82% 的月份柱全部同高,
+   峰顶视觉恒平 (2026-12-30 用户实锤「柱状图没有波动」); grid 行里
+   百分比对柱区行解析, 满柱 = 柱区真顶 */
 .yr-bar { flex: 1; height: 100%; padding: 0; border: 0; background: none;
-          display: flex; flex-direction: column; justify-content: flex-end; }
-.yr-bar i { display: block; height: calc(var(--h, 0) * 1%); background: var(--blue);
+          display: grid; grid-template-rows: 1fr auto; }
+.yr-bar i { display: block; grid-row: 1; align-self: end;
+            height: calc(var(--h, 0) * 1%); background: var(--blue);
             opacity: .45; border-radius: 4px 4px 0 0;
             /* 柱状动效 (3.18.0 续): 卡入场逐柱错峰长高, 延迟走 --d (JS 按
                月序给 40ms 步进); scaleY 变形 transform-origin 收在底 */
@@ -76,7 +81,8 @@
 .yr-card.on .yr-bar i { transform: scaleY(1); }
 .yr-bar.on i { opacity: 1; }
 .yr-bar.gap i { height: 2px; opacity: .18; }
-.yr-bar span { font-size: 10px; color: var(--ink-3); padding-top: 6px; }
+.yr-bar span { grid-row: 2; font-size: 10px; color: var(--ink-3);
+               padding-top: 6px; text-align: center; }
 .yr-bars-lb { font-size: 14px; color: var(--ink-1); margin-top: 10px;
               font-variant-numeric: tabular-nums; }
 

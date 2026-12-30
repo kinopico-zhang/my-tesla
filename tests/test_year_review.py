@@ -174,3 +174,14 @@ def test_year_tracks_from_roads(db, owndb, auth):
     assert stroke[0] == [114.0, 22.5]            # 首点保真
     assert stroke[-1] == [114.04, 22.54]         # 末点保真
     assert auth.get(f"{TRACKS}?year=2019").json() == []
+
+
+def test_year_bar_grid_layout(auth):
+    """月柱饱和回归钉 (2026-12-30): 旧列向 flex 里 <i> 的百分比高对整个
+    按钮解析, 高柱被 flex-shrink 钳到 112-20px —— ≥82% 的月份柱渲染同高,
+    峰顶视觉恒平 (用户实锤「柱状图没有波动」); 改 grid 柱区 (1fr 柱 +
+    标签行) 让百分比对柱区解析, 满柱各自到顶。"""
+    css = auth.get("/tesla/static/css/tesla-year.css").text
+    assert "grid-template-rows: 1fr auto" in css
+    bar_i = css.split(".yr-bar i")[1]
+    assert "grid-row: 1" in bar_i and "align-self: end" in bar_i

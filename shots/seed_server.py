@@ -290,10 +290,10 @@ with database.session_factory()() as db:  # pylint: disable=not-callable
         cyc += 1
         hist += [
             (at(day, 0, 12 + cyc % 4, 25), 1, False, 34 + cyc % 5, 100),
-            (at(day, 1, 2 + cyc % 7, 40), (3, 4, 6)[cyc % 3], True,
+            (at(day, 1, 2 + cyc % 7, 40), (3, 3, 3, 4, 6)[cyc % 5], True,
              18 + cyc % 5, 62 + cyc % 4),
             (at(day, 3, 14 + cyc % 5, 10), 1, False, 44 + cyc % 6, 82 + cyc % 5),
-            (at(day, 5, 1 + cyc % 6, 5), 5 if cyc % 2 else 6, True,
+            (at(day, 5, 1 + cyc % 6, 5), (3, 4, 6, 5, 9)[cyc % 5], True,
              26 + cyc % 7, 70 + cyc % 6),
             (at(day, 7, 19 + cyc % 5, 30), 1, False, 52 + cyc % 4, 90),
         ]
@@ -302,11 +302,15 @@ with database.session_factory()() as db:  # pylint: disable=not-callable
                          14 + cyc % 3, 58))
         day += timedelta(days=8)
 
+    # 站点电价 (¥/kWh): 各站不同价才有「充电刺客」可抓 —— 万象城最贵,
+    # 侨香是便宜的真爱 (2026-12-30 用户点名贵站榜/刺客单价全一样太假)
+    PRICE = {1: 0.36, 3: 1.29, 4: 1.72, 5: 1.48, 6: 1.38, 9: 1.55}
+
     def fill(start, addr, fast, b0, b1):
-        """历史条目补 kWh/费用: ~0.74 kWh/% + 家充 0.36 / 快充 1.45 ¥/kWh。"""
+        """历史条目补 kWh/费用: ~0.74 kWh/% + 按站电价。"""
         kwh = round((b1 - b0) * 0.74, 1)
         return (start, addr, fast, kwh,
-                round(kwh * (1.45 if fast else 0.36), 1), b0, b1)
+                round(kwh * PRICE[addr], 1), b0, b1)
 
     rows = [[(now - timedelta(days=d)).replace(hour=h, minute=m),
              addr, fast, kwh, cost, b0, b1]
@@ -349,7 +353,8 @@ with database.session_factory()() as db:  # pylint: disable=not-callable
                     charger_voltage=400.0 if fast else 220.0,
                     charger_actual_current=235.0 if fast else 50.0,
                     conn_charge_cable="CCS",
-                    fast_charger_brand="Tesla" if addr in (3, 4, 5, 6) else "<invalid>",
+                    fast_charger_brand="Tesla" if addr in (3, 4, 5, 6, 9)
+                    else "<invalid>",
                     fast_charger_type="Gb",
                     fast_charger_present=fast)
 
@@ -454,6 +459,12 @@ with database.session_factory()() as db:  # pylint: disable=not-callable
     t0 = datetime(2025, 8, 5, 0, 35)       # UTC 库口径
     T_END = datetime(2026, 10, 6, 20, 0)
     DWELL = {"near": (1.0, 3.0), "mid": (3.0, 6.0), "far": (5.0, 9.0)}
+    # 月度出行强度 (轮间 gap 的季节系数, f 大 = 出门密): 年度回顾的月柱
+    # 要有真实起伏 —— 春节长途 / 四月雨季 / 暑假出游 / 九月开学 (2026-12-30
+    # 用户点名截图「柱状图没有波动」); F_MEAN 归一, 时间链仍落原窗口
+    MONTH_F = {1: 1.10, 2: 1.90, 3: 0.85, 4: 0.50, 5: 1.15, 6: 1.25,
+               7: 1.75, 8: 0.75, 9: 0.60, 10: 1.30, 11: 0.55, 12: 1.10}
+    F_MEAN = sum(MONTH_F.values()) / len(MONTH_F)
 
     def drive_hours(km):
         return km / (75.0 if km > 60 else 55.0 if km > 25 else 38.0)
@@ -517,8 +528,10 @@ with database.session_factory()() as db:  # pylint: disable=not-callable
                 round(km, 2), "", []))
             d_lo, d_hi = DWELL[tier(kb)]
             dwell_h = d_lo + (d_hi - d_lo) * ((did * 7) % 11) / 10
-            if si == len(seq) - 1:         # 轮末回家 → 轮间 gap (±10% 抖动)
-                dwell_h = gap_round * (0.9 + 0.2 * ((did * 5) % 9) / 8)
+            if si == len(seq) - 1:         # 轮末回家 → 轮间 gap (±10% 抖动
+                # × 当月出行强度调密疏)
+                dwell_h = gap_round * (0.9 + 0.2 * ((did * 5) % 9) / 8) \
+                    * F_MEAN / MONTH_F.get(t.month, 1.0)
             t = start + timedelta(minutes=dur_min) + timedelta(hours=dwell_h)
         if (r + 1) % 10 == 0:
             print(f"  round {r + 1}/{R} drive {did} ({t:%m-%d %H:%M})",
