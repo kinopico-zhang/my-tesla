@@ -162,6 +162,7 @@ def year_review(session: Session, own: Session, year: int,
     if not this and charging.sessions == 0:
         return YearReview(
             summary=YearSummary(year=year, km=0.0, trips=0, driving_days=0,
+                                data_days=0,
                                 kwh=None, wh_per_km=None),
             longest=None, places=[], stays=[], months=[], charging=charging,
             battery=None, superchargers=[], assassin=None,

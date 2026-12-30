@@ -62,6 +62,7 @@ def test_year_review_cards(db, owndb, auth):
     s = r["summary"]
     assert s["year"] == 2026 and s["km"] == 150.0 and s["trips"] == 3
     assert s["driving_days"] == 2               # 3-1 与 7-2 两天
+    assert s["data_days"] == 124               # 3-1 到 7-2 跨度
     assert s["kwh"] is not None and s["wh_per_km"] is not None   # 定标可算
     assert r["empty"] is False
     assert r["charging"] == {"sessions": 2, "kwh_added": 90.0,

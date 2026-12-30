@@ -5,6 +5,7 @@
 年份口径: 本地年 (库内 UTC 裸时间戳, Python 侧按本地年分组 —— 与月度
 统计同款, 免 to_char 方言差异)。"""
 import json
+import re
 from typing import Any, Final
 
 from sqlalchemy.orm import Session
@@ -39,6 +40,29 @@ def _addr_label(addr: Address | None, with_city: bool = False) -> str:
     return f"{city}·{name}"
 
 
+def _addr_short(addr: Address | None) -> str:
+    """地址截短版 (3.18.0 续 33, 用户点名「xx省就不需要了, 就写到
+    xx市就行了」): 长地址链 (广东省深圳市龙华区福城街道竹村) 只留
+    市级 + POI 名 (深圳市·竹村); 短名有就直用。"""
+    if addr is None:
+        return "未知位置"
+    if addr.name:
+        return addr.name
+    chain = _clean_addr(addr.display_name)
+    # 从链里找市级 (含「市」的段) 和 POI (末段)
+    parts = chain.split("市")
+    if len(parts) > 1:
+        city = parts[0] + "市"          # 首个市级前的省 + 市
+        poi = parts[-1].strip()         # 市级后的所有内容去掉区县街道
+        # poi 可能还是长 (龙华区福城街道竹村) — 只留末 2 段
+        segs = [s for s in re.split(r"[区县街道镇]", poi) if s]
+        if len(segs) > 2:
+            poi = segs[-2] + segs[-1]
+        if poi:
+            return f"{city}·{poi}"
+    return chain[:20]    # 兜底: 截前 20 字
+
+
 def _by_year(session: Session,
              car_id: int | None = None) -> dict[int, list[Any]]:
     """全部已结束行程按本地年分组 (对比要上一年, 一次全分好)。"""
@@ -56,9 +80,11 @@ def _summary(session: Session, year: int, rows: list[Any],
             if (k := _consumption(d, effs.get(d.car_id))[0]) is not None]
     total_kwh = round(sum(kwhs), 1) if kwhs else None
     days = {to_local(d.start_date).date() for d, _, _ in rows}
+    dates = sorted(days)
+    data_days = (dates[-1] - dates[0]).days + 1 if len(dates) > 1 else len(dates)
     return YearSummary(
         year=year, km=round(km, 1), trips=len(rows),
-        driving_days=len(days), kwh=total_kwh,
+        driving_days=len(days), data_days=data_days, kwh=total_kwh,
         wh_per_km=(round(total_kwh / km * 1000)
                    if total_kwh is not None and km else None))
 
@@ -115,7 +141,7 @@ def _stays(rows: list[Any]) -> list[YearStayPlace]:
             continue
         gap = (nxt[0].start_date - cur[0].end_date).total_seconds() / 60
         if gap > 0:
-            name = _addr_label(cur[2])
+            name = _addr_short(cur[2])
             dwell[name] = dwell.get(name, 0) + int(gap)
             if name not in coords:
                 coords[name] = (

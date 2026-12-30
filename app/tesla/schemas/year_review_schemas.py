@@ -15,6 +15,7 @@ class YearSummary(BaseModel):
     driving_days: int            # 开过车的本地日数 (去重)
     kwh: float | None            # 年度电耗合计 (额定续航差 × 桩端定标)
     wh_per_km: int | None        # 年均电耗 (ΣkWh / Σkm × 1000)
+    data_days: int               # 数据天数 (首末行程日期跨度; 月均/日均分母)
 
 
 class YearLongest(BaseModel):

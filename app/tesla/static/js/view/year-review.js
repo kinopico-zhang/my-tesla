@@ -39,8 +39,8 @@ function yrCover(s) {
   return yrCard(`<p class="yr-kicker">我的 ${esc(s.year)}</p>
     <div class="yr-hero"><span class="yr-num" data-count="${Math.round(s.km)}">${yrInt(s.km)}</span><span class="yr-unit">km</span></div>
     <ul class="yr-note-list">
-      <li>月均 ${yrInt(s.km / 12)} km</li>
-      <li>平均每天 ${yrInt(s.km / 365)} km</li>
+      <li>月均 ${yrInt(s.km / Math.max(1, s.data_days / 30.4))} km</li>
+      <li>平均每天 ${yrInt(s.km / Math.max(1, s.data_days))} km</li>
       <li>这一年, 车辙加起来有这么长</li>
     </ul>`, "yr-cover");
 }
