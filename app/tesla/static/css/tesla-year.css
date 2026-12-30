@@ -54,6 +54,7 @@
 .yr-unit { font-size: 18px; color: var(--ink-2); }
 
 .yr-duo { display: flex; justify-content: center; gap: 48px; }
+.yr-duo.three { gap: 32px; }
 .yr-duo > div { display: flex; flex-direction: column; align-items: center; }
 .yr-duo .yr-num.sm { font-size: 38px; }
 
@@ -65,7 +66,7 @@
 .yr-bar { flex: 1; height: 100%; padding: 0; border: 0; background: none;
           display: flex; flex-direction: column; justify-content: flex-end; }
 .yr-bar i { display: block; height: calc(var(--h, 0) * 1%); background: var(--blue);
-            opacity: .45; border-radius: 4px 4px 0 0; transition: opacity .2s;
+            opacity: .45; border-radius: 4px 4px 0 0;
             /* 柱状动效 (3.18.0 续): 卡入场逐柱错峰长高, 延迟走 --d (JS 按
                月序给 40ms 步进); scaleY 变形 transform-origin 收在底 */
             transform: scaleY(0); transform-origin: bottom;

@@ -64,10 +64,13 @@ class YearChargePoint(BaseModel):
 
 
 class YearCharging(BaseModel):
-    """年度充电汇总 (次数 + 电量; 费用/省钱口径 3.17.0 随卡退役)。"""
+    """年度充电汇总: 次数 + 电量 + 真实账单 (花费口径 3.18.0 续 6 回充;
+    省钱/减排对照卡仍退役)。"""
 
     sessions: int
     kwh_added: float             # Σ充电电量 (charge_energy_added)
+    cost: float | None           # 有账单会话的电费合计 (一笔都没有 = None)
+    cost_sessions: int           # 带金额的会话数 (note 标注口径用)
 
 
 class YearReview(BaseModel):

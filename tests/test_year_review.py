@@ -61,7 +61,8 @@ def test_year_review_cards(db, owndb, auth):
     assert s["driving_days"] == 2               # 3-1 与 7-2 两天
     assert s["kwh"] is not None and s["wh_per_km"] is not None   # 定标可算
     assert r["empty"] is False
-    assert r["charging"] == {"sessions": 2, "kwh_added": 90.0}
+    assert r["charging"] == {"sessions": 2, "kwh_added": 90.0,
+                             "cost": 30.0, "cost_sessions": 1}
     # 最长单程: 100km + 路线线稿 (走过之路几何, 首末保真)
     lo = r["longest"]
     assert (lo["km"], lo["start"], lo["end"], lo["date"]) == \

@@ -29,10 +29,13 @@ def _charging_year(session: Session, year: int,
     if car_id is not None:
         stmt = stmt.where(ChargingProcess.car_id == car_id)
     procs = list(session.scalars(stmt).all())
+    costs = [float(p.cost) for p in procs if p.cost is not None]
     return YearCharging(
         sessions=len(procs),
         kwh_added=round(sum(float(p.charge_energy_added or 0.0)
-                            for p in procs), 1))
+                            for p in procs), 1),
+        cost=round(sum(costs), 2) if costs else None,
+        cost_sessions=len(costs))
 
 
 def _eff_points(session: Session, rows: list[Any]) -> list[YearEffPoint]:

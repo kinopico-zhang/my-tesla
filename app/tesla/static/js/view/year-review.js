@@ -132,12 +132,15 @@ function yrEfficiency(pts) {
 
 function yrCharging(c, cps) {
   const hasMap = cps.some(p => p.lat != null && p.lng != null);
+  const costDiv = c.cost != null
+    ? `<div><span class="yr-num sm">¥${yrInt(c.cost)}</span><span class="yr-unit">电费</span></div>` : "";
   return yrCard(`<p class="yr-kicker">充电</p>
-    <div class="yr-duo">
+    <div class="yr-duo three">
       <div><span class="yr-num sm" data-count="${c.sessions}">${yrInt(c.sessions)}</span><span class="yr-unit">次</span></div>
       <div><span class="yr-num sm" data-count="${Math.round(c.kwh_added)}">${yrInt(c.kwh_added)}</span><span class="yr-unit">kWh</span></div>
+      ${costDiv}
     </div>
-    <p class="yr-note">平均每次 ${c.sessions ? Math.round(c.kwh_added / c.sessions) : "—"} kWh</p>
+    <p class="yr-note">平均每次 ${c.sessions ? Math.round(c.kwh_added / c.sessions) : "—"} kWh${c.cost != null ? ` · 电费按 ${c.cost_sessions} 笔有账单会话计` : ""}</p>
     ${hasMap ? '<div class="yr-amap" data-kind="charge"></div><p class="yr-chart-cap">常去的充电点 (圆越大次数越多)</p>' : ""}`);
 }
 
