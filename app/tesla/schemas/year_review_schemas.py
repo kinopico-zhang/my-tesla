@@ -97,6 +97,16 @@ class YearAssassin(BaseModel):
     date: str
 
 
+class YearExpStation(BaseModel):
+    """单价最贵的充电站 top 榜 (3.18.0 续 15): 站点均价 = Σ费用 ÷ Σ电量,
+    总电量 ≥5 度门槛 (小桩均价虚高不算数)。"""
+
+    name: str
+    price: float                 # ¥/kWh (站点均价)
+    kwh: float
+    cost: float
+
+
 class YearReview(BaseModel):
     """年度回顾整卡组 (故事流一次拉全)。"""
 
@@ -108,5 +118,6 @@ class YearReview(BaseModel):
     battery: YearBattery | None
     superchargers: list[YearSuperStation]
     assassin: YearAssassin | None
+    expensive_stations: list[YearExpStation]
     charge_points: list[YearChargePoint]
     empty: bool                  # 该年行程与充电都为零 → 前端空态卡

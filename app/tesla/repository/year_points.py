@@ -10,8 +10,8 @@ from sqlalchemy.orm import Session
 
 from ..models import Address, Charge, ChargingProcess
 from ..schemas import (YearAssassin, YearBattery, YearChargePoint,
-                       YearCharging, YearReview, YearSuperStation,
-                       YearSummary)
+                       YearCharging, YearExpStation, YearReview,
+                       YearSuperStation, YearSummary)
 from .charging import battery_health
 from .common import fdate, _year_bounds
 from .year_review import (_addr_label, _by_year, _longest, _months,
@@ -153,6 +153,38 @@ def _assassin(session: Session, year: int,
         cost=round(float(row.cost), 2), date=fdate(row.start_date))
 
 
+def _expensive_stations(session: Session, year: int,
+                        car_id: int | None = None) -> list[YearExpStation]:
+    """单价最贵的充电站 top5 (3.18.0 续 15): 站点均价 = Σ费用 ÷ Σ电量,
+    总电量 ≥5 度门槛; 没账单 = 空表。"""
+    start, end = _year_bounds(year)
+    conds: list[Any] = [ChargingProcess.start_date >= start,
+                        ChargingProcess.start_date < end,
+                        ChargingProcess.address_id.is_not(None),
+                        ChargingProcess.cost.is_not(None)]
+    if car_id is not None:
+        conds.append(ChargingProcess.car_id == car_id)
+    stmt = (select(ChargingProcess.address_id,
+                   func.sum(ChargingProcess.cost),
+                   func.sum(ChargingProcess.charge_energy_added))
+            .where(*conds)
+            .group_by(ChargingProcess.address_id)
+            .having(func.sum(ChargingProcess.charge_energy_added) >= 5.0)
+            .order_by((func.sum(ChargingProcess.cost)
+                       / func.sum(ChargingProcess.charge_energy_added)).desc())
+            .limit(5))
+    out = []
+    for aid, cost, kwh in session.execute(stmt).all():
+        if aid is None or not cost or not kwh:
+            continue
+        addr = session.get(Address, int(aid))
+        out.append(YearExpStation(
+            name=_addr_label(addr),
+            price=round(float(cost) / float(kwh), 2),
+            kwh=round(float(kwh), 1), cost=round(float(cost), 2)))
+    return out
+
+
 def year_review(session: Session, own: Session, year: int,
                 car_id: int | None = None) -> YearReview:
     """年度回顾整卡组 (故事流一次拉全; 散点/点位/充电在这, 其余在
@@ -166,6 +198,7 @@ def year_review(session: Session, own: Session, year: int,
                                 kwh=None, wh_per_km=None),
             longest=None, places=[], months=[], charging=charging,
             battery=None, superchargers=[], assassin=None,
+            expensive_stations=[],
             charge_points=[], empty=True)
     km = sum(float(d.distance) for d, _, _ in this if d.distance is not None)
     months = _months(session, this)
@@ -178,5 +211,6 @@ def year_review(session: Session, own: Session, year: int,
         battery=_battery(session, year, car_id),
         superchargers=_super_stations(session, year, car_id),
         assassin=_assassin(session, year, car_id),
+        expensive_stations=_expensive_stations(session, year, car_id),
         charge_points=_charge_points(session, year, car_id),
         empty=False)

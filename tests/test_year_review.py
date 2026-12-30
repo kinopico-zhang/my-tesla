@@ -79,6 +79,9 @@ def test_year_review_cards(db, owndb, auth):
     assert (a["name"], a["price"], a["kwh"], a["cost"]) == \
         ("华为立体车库", 0.67, 45.0, 30.0)
     assert a["date"] == "2026-06-01"
+    # 贵站榜: 地址 1 唯一有账单站 (30 元 / 45 度 = 0.67 均价)
+    assert r["expensive_stations"] == [{"name": "华为立体车库", "price": 0.67,
+                                        "kwh": 45.0, "cost": 30.0}]
     # 常到访地点: 地址 2 (长安镇) ×2 居首, 带/不带坐标都如实
     assert r["places"][0] == {"name": "长安镇", "trips": 2,
                               "lat": None, "lng": None}
@@ -107,7 +110,7 @@ def test_year_review_empty_year(db, auth):
     assert r["places"] == []
     assert r["charge_points"] == []
     assert r["battery"] is None and r["superchargers"] == []
-    assert r["assassin"] is None
+    assert r["assassin"] is None and r["expensive_stations"] == []
 
 
 def test_year_review_default_year(db, auth):

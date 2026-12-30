@@ -132,7 +132,7 @@ function yrBattery(b) {
       · 这一年衰减 ${b.drop_pct}%</p>`);
 }
 
-function yrCharging(c, cps, a) {
+function yrCharging(c, cps) {
   const hasMap = cps.some(p => p.lat != null && p.lng != null);
   const costDiv = c.cost != null
     ? `<div><span class="yr-num sm">¥${yrInt(c.cost)}</span><span class="yr-unit">电费</span></div>` : "";
@@ -143,8 +143,6 @@ function yrCharging(c, cps, a) {
       ${costDiv}
     </div>
     <p class="yr-note">平均每次 ${c.sessions ? Math.round(c.kwh_added / c.sessions) : "—"} kWh${c.cost != null ? ` · 电费按 ${c.cost_sessions} 笔有账单会话计` : ""}</p>
-    ${a ? `<p class="yr-killer">🗡 充电刺客 · ${esc(a.name)} · ¥${a.price.toFixed(2)}/kWh</p>
-    <p class="yr-note">那笔 ¥${a.cost.toFixed(2)} 充了 ${a.kwh} kWh · ${esc(a.date)}</p>` : ""}
     ${hasMap ? '<div class="yr-amap" data-kind="charge"></div><p class="yr-chart-cap">常去的充电点 (圆越大次数越多)</p>' : ""}`);
 }
 
@@ -158,6 +156,23 @@ function yrSuperStations(scs) {
         <span class="yr-hbar-v">${yrInt(s.sessions)} 次</span></div>`).join("")}
     </div>
     <p class="yr-note">⚡ 超充按特斯拉品牌快充会话计</p>`);
+}
+
+function yrAssassin(a, exps) {
+  const maxP = Math.max(...exps.map(e => e.price), a.price, 0.01);
+  return yrCard(`<p class="yr-kicker">充电刺客</p>
+    <div class="yr-hero sm"><span class="yr-num">¥${a.price.toFixed(2)}</span><span class="yr-unit">/kWh</span></div>
+    <p class="yr-place">🗡 ${esc(a.name)}</p>
+    <p class="yr-note">那笔 ¥${a.cost.toFixed(2)} 充了 ${a.kwh} kWh · ${esc(a.date)}
+      · 单价最贵的一笔 (充了至少 5 度才算数)</p>
+    ${exps.length ? `<p class="yr-chart-cap">单价最贵的充电站</p>
+    <div class="yr-hbars">${exps.map((e, i) => `
+      <div class="yr-hbar"><span class="yr-hbar-n">${i + 1}</span>
+        <span class="yr-hbar-name">${esc(e.name)}</span>
+        <i style="--w:${Math.max(8, Math.round(e.price / maxP * 100))}"></i>
+        <span class="yr-hbar-v">¥${e.price.toFixed(2)}</span></div>`).join("")}
+    </div>
+    <p class="yr-note">站均单价 = 总电费 ÷ 总电量 (至少充过 5 度)</p>` : ""}`, "yr-killer-card");
 }
 
 function yrFootprint(strokes, s) {
@@ -194,9 +209,9 @@ function yrRender() {
       () => r.months.length ? yrMonthsCard(r.months) : "",
       () => yrEnergy(s, r.months),
       () => r.battery ? yrBattery(r.battery) : "",
-      () => r.charging.sessions
-        ? yrCharging(r.charging, r.charge_points, r.assassin) : "",
+      () => r.charging.sessions ? yrCharging(r.charging, r.charge_points) : "",
       () => r.superchargers.length ? yrSuperStations(r.superchargers) : "",
+      () => r.assassin ? yrAssassin(r.assassin, r.expensive_stations) : "",
       () => yrStrokes && yrStrokes.length ? yrFootprint(yrStrokes, s) : "",
       () => yrTailCard(s.year),
     ];
@@ -287,25 +302,31 @@ async function yrInitCardMap(holder) {
         });
         let max = 1;                    // 百万格不许展开 (炸栈实锤), 循环取
         stat.forEach(v => { if (v > max) max = v; });
+        const tierOpts = z => (z < 13
+          ? { strokeWeight: 1.5, strokeOpacity: 0.32 }   // 低倍: 细线淡化防糊
+          : { strokeWeight: 3, strokeOpacity: 0.55 });    // 高倍: 全精度
         const lines = flats.map(flat => {
           let hi = 0;
           for (let i = 0; i < flat.length; i += 2) {
             const c = stat.get(RoadsGrid.cellKey(flat[i], flat[i + 1])) || 0;
             if (c > hi) hi = c;
           }
-          // 低倍抽稀 (足迹页同思路): 每程 ≤40 点, 末点必留
-          const step = Math.max(1, Math.floor(flat.length / 80));
+          // 全点画 (3.18.0 续 16: 用户报精度不够 — 源头预算已放全量,
+          // 展示不再抽稀; 低倍糊的问题走缩放降级调样式, 不砍点)
           const path = [];
-          for (let i = 0; i < flat.length - 2; i += step * 2) {
+          for (let i = 0; i < flat.length - 2; i += 2) {
             path.push(mapLib.gcj([flat[i], flat[i + 1]]));
           }
           path.push(mapLib.gcj([flat[flat.length - 2], flat[flat.length - 1]]));
-          return mapLib.polyline({
+          return mapLib.polyline(Object.assign({
             path, strokeColor: RoadsGrid.stepColor(RoadsGrid.stepOf(hi, max)),
-            strokeOpacity: 0.55, strokeWeight: 3,
-            zIndex: 60 + RoadsGrid.stepOf(hi, max) });
+            zIndex: 60 + RoadsGrid.stepOf(hi, max) }, tierOpts(11)));
         });
         map.add(lines);
+        map.on("zoomend", () => {
+          const o = tierOpts(map.getZoom());
+          lines.forEach(l => l.setOptions(o));
+        });
         let west = Infinity, south = Infinity, east = -Infinity, north = -Infinity;
         yrStrokes.flat().forEach(([lng, lat]) => {
           if (lng < west) west = lng;
