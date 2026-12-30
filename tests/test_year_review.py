@@ -84,7 +84,8 @@ def test_year_review_cards(db, owndb, auth):
                                         "kwh": 45.0, "cost": 30.0}]
     # 待得最久 (3.18.0 续 30): 11 终=2, 12 起=2 → 同址间隔 (3/1 02:00 →
     # 7/2 01:00 UTC = 7178 分); 12 终=3 vs 13 起=2 → 不算; 13 后无程 → 尾不算
-    assert r["stays"] == [{"name": "长安镇", "minutes": 177060}]
+    assert r["stays"] == [{"name": "长安镇", "minutes": 177060,
+                          "lat": None, "lng": None}]
     # 常到访地点: 地址 2 (长安镇) ×2 居首, 带/不带坐标都如实
     assert r["places"][0] == {"name": "长安镇", "trips": 2,
                               "lat": None, "lng": None}

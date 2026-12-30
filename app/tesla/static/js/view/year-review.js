@@ -94,6 +94,7 @@ function yrStays(sts) {
   const fmtDur = m => m >= 1440
     ? `${Math.round(m / 1440)} 天` : m >= 60
       ? `${Math.round(m / 60)} 小时` : `${m} 分钟`;
+  const hasMap = sts.some(s => s.lat != null && s.lng != null);
   return yrCard(`<p class="yr-kicker">待得最久的地方</p>
     <div class="yr-hbars">${sts.map((s, i) => `
       <div class="yr-hbar"><span class="yr-hbar-n">${i + 1}</span>
@@ -101,7 +102,8 @@ function yrStays(sts) {
         <i style="--w:${Math.max(8, Math.round(s.minutes / maxM * 100))}"></i>
         <span class="yr-hbar-v">${fmtDur(s.minutes)}</span></div>`).join("")}
     </div>
-    <p class="yr-note">按停车时间累计: 到达后到再次出发的间隔</p>`);
+    <p class="yr-note">按停车时间累计: 到达后到再次出发的间隔</p>
+    ${hasMap ? '<div class="yr-amap" data-kind="stays"></div>' : ""}`);
 }
 
 function yrMonthsCard(ms) {
@@ -189,7 +191,7 @@ function yrAssassin(a, exps) {
 function yrFootprint(strokes, s) {
   return yrCard(`<p class="yr-kicker">这一年的足迹</p>
     <div class="yr-amap" data-kind="footprint"></div>
-    <p class="yr-note">${yrInt(s.km)} km · 越红越常走, 越蓝越少去</p>`);
+    <p class="yr-note">${yrInt(s.km)} km</p>`);
 }
 
 function yrTailCard(year) {
@@ -283,6 +285,20 @@ async function yrInitCardMap(holder) {
         map.add([line, ...marks]);
         map.setFitView([line], false, [40, 40, 40, 40]);
         yrMaps.n_route = marks.length + 1;
+      } else if (kind === "stays") {
+        // 待得最久 (3.18.0 续 31): 圆径 ∝ sqrt(停留分钟), fit 框全部
+        map = mapLib.createMap(holder, { zoom: 11, center: [114.05, 22.55] });
+        const pts = yrData.stays
+          .filter(s => s.lat != null && s.lng != null);
+        const maxV = Math.max(...pts.map(s => s.minutes), 1);
+        const marks = pts.map(s => mapLib.circleMarker({
+          center: mapLib.gcj([s.lng, s.lat]),
+          radius: 5 + Math.round(Math.sqrt(s.minutes / maxV) * 13),
+          strokeWeight: 1.5, strokeColor: "#3987e5", strokeOpacity: 0.9,
+          fillColor: "#3987e5", fillOpacity: 0.35 + 0.5 * s.minutes / maxV }));
+        map.add(marks);
+        if (pts.length) map.setFitView(marks, false, [40, 40, 40, 40]);
+        yrMaps.n_stays = marks.length;
       } else if (kind === "places") {
         const pts = yrData.places
           .filter(p => p.lat != null && p.lng != null);

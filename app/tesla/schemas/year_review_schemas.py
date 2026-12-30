@@ -122,6 +122,8 @@ class YearStayPlace(BaseModel):
 
     name: str
     minutes: int               # 累计停留分钟
+    lat: float | None          # 地址 GPS (WGS-84), 地图卡用
+    lng: float | None
 
 
 class YearReview(BaseModel):

@@ -106,6 +106,7 @@ def _stays(rows: list[Any]) -> list[YearStayPlace]:
     停留 = 到达 (上一程终点) 到再次出发的间隔, 按地址短名累计; 只算
     年内相邻程 (跨年首尾不计), 下一程起点 ≠ 上一程终点 (挪去别处) 不算。"""
     dwell: dict[str, int] = {}
+    coords: dict[str, tuple[float | None, float | None]] = {}
     for i in range(len(rows) - 1):
         cur, nxt = rows[i], rows[i + 1]        # rows 按出发时间升序
         if cur[0].end_date is None or cur[2] is None or nxt[1] is None:
@@ -116,8 +117,15 @@ def _stays(rows: list[Any]) -> list[YearStayPlace]:
         if gap > 0:
             name = _addr_label(cur[2])
             dwell[name] = dwell.get(name, 0) + int(gap)
+            if name not in coords:
+                coords[name] = (
+                    float(cur[2].latitude) if cur[2].latitude is not None else None,
+                    float(cur[2].longitude) if cur[2].longitude is not None else None)
     top = sorted(dwell.items(), key=lambda kv: -kv[1])[:5]
-    return [YearStayPlace(name=n, minutes=m) for n, m in top]
+    return [YearStayPlace(name=n, minutes=m,
+                          lat=coords.get(n, (None, None))[0],
+                          lng=coords.get(n, (None, None))[1])
+            for n, m in top]
 
 
 def _months(session: Session, rows: list[Any]) -> list[YearMonth]:
