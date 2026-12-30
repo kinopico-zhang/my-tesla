@@ -7,7 +7,7 @@
 // 图表全自绘: 月柱 (点柱读数) / 同比逐月双柱 / 温度·电耗散点 / top5
 // 横条 / 引擎地图 —— 不进 echarts (一年开一次的卡)。
 /* global $, esc, getJSON, bindGestures, registerView, shellState, YR_YEARS,
-          mapLib */
+          mapLib, GRADIENT */
 "use strict";
 
 const YR_YEAR_PARAM = new URLSearchParams(location.search).get("year");
@@ -144,7 +144,7 @@ function yrCharging(c, cps) {
 function yrFootprint(strokes, s) {
   return yrCard(`<p class="yr-kicker">这一年的足迹</p>
     <div class="yr-amap" data-kind="footprint"></div>
-    <p class="yr-note">${yrInt(strokes.length)} 段车辙 · ${yrInt(s.km)} km · 常走的路更亮</p>`);
+    <p class="yr-note">${yrInt(s.km)} km · 越红越常走, 越蓝越少去</p>`);
 }
 
 function yrTailCard(year) {
@@ -250,13 +250,26 @@ async function yrInitCardMap(holder) {
         map.setFitView(marks, false, [40, 40, 40, 40]);
         yrMaps[kind === "places" ? "n_places" : "n_charge"] = marks.length;
       } else if (kind === "footprint") {
+        // 热力图 (2026-12-30 用户点名: 用颜色标记常去/不常去) —— 充电地图
+        // 同款 HeatMap + 渐变: 每个轨迹点权重 1, 常走的路自然叠热
         map = mapLib.createMap(holder, { zoom: 11, center: [114.05, 22.55] });
-        const lines = yrStrokes.map(s => mapLib.polyline({
-          path: s.map(p => mapLib.gcj(p)),
-          strokeWeight: 2, strokeColor: "#3987e5", strokeOpacity: 0.22 }));
-        map.add(lines);
-        map.setFitView(lines, false, [20, 20, 20, 20]);
-        yrMaps.n_footprint = lines.length;
+        const heat = mapLib.heatMap(map, {
+          radius: 10, opacity: [0, .78], gradient: GRADIENT });
+        const flat = yrStrokes.flat();
+        heat.setDataSet({ data: flat.map(p => {
+          const g = mapLib.gcj(p);
+          return { lng: g[0], lat: g[1], count: 1 };
+        }) });
+        let west = Infinity, south = Infinity, east = -Infinity, north = -Infinity;
+        flat.forEach(([lng, lat]) => {
+          const g = mapLib.gcj([lng, lat]);
+          if (g[0] < west) west = g[0];
+          if (g[0] > east) east = g[0];
+          if (g[1] < south) south = g[1];
+          if (g[1] > north) north = g[1];
+        });
+        map.setBounds(mapLib.bounds([west, south, east, north]));
+        yrMaps.n_footprint = flat.length;
       }
       if (map) yrMaps[kind] = { map };
     } catch (_e) {
@@ -264,6 +277,22 @@ async function yrInitCardMap(holder) {
          noKey 引导同思路, 年度卡不值得整卡红脸) */
     }
   }
+}
+
+/* 足迹卡增量插入 (3.18.0 续 5): tracks 后台到货只把足迹卡插到尾卡前,
+   不再整页重渲染 —— 全量重建会把用户正在看的卡整个换掉 (「电耗的四季
+   掉」实锤: 滚到那卡时恰逢重建) */
+function yrInsertFootprint() {
+  if (!yrStrokes || !yrStrokes.length) return;
+  if (document.querySelector('.yr-amap[data-kind="footprint"]')) return;
+  const tail = $("#yr-flow .yr-tail");
+  if (!tail) return;
+  tail.insertAdjacentHTML("beforebegin",
+                          yrFootprint(yrStrokes, yrData.summary));
+  const card = tail.previousElementSibling;
+  yrIO.observe(card);
+  $("#yr-dots").insertAdjacentHTML("beforeend", "<i></i>");
+  yrSyncDots();
 }
 
 /* ---------------- 数字滚动 (卡入场时大数字从 0 数上来) ---------------- */
@@ -338,8 +367,7 @@ async function yrLoad() {
   }
   try {
     yrStrokes = await getJSON("/tesla/yearreview/api/tracks?" + yrParams());
-    yrRender();
-    yrSyncDots();
+    yrInsertFootprint();
   } catch (_e) { /* 足迹卡缺席可接受 */ }
 }
 
