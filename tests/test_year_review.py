@@ -78,7 +78,7 @@ def test_year_review_cards(db, owndb, auth):
     a = r["assassin"]
     assert (a["name"], a["price"], a["kwh"], a["cost"]) == \
         ("华为立体车库", 0.67, 45.0, 30.0)
-    assert a["date"] == "2026-06-01" 
+    assert a["date"] == "2026-06-01"
     # 常到访地点: 地址 2 (长安镇) ×2 居首, 带/不带坐标都如实
     assert r["places"][0] == {"name": "长安镇", "trips": 2,
                               "lat": None, "lng": None}
