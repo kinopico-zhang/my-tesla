@@ -93,9 +93,8 @@
 .yr-hbar-v { font-size: 12px; color: var(--ink-2); text-align: right;
              font-variant-numeric: tabular-nums; }
 
-/* 充电刺客独立卡 (3.18.0 续 14): 单价大字 + 站名警示色 */
-.yr-killer-card .yr-place { color: var(--amber); }
-.yr-killer-card .yr-num { color: var(--amber); }
+/* 充电刺客独立卡 (3.18.0 续 19 降噪): 常规墨色, 只留刺客行的🗡与
+   图说小字做身份, 不再整卡警示色 (用户嫌浮夸) */
 
 /* 电池健康曲线 (3.18.0 续 7): 2px 线 + 首尾点, 轴线/刻度同散点 */
 .yr-bat-line { fill: none; stroke: var(--green); stroke-width: 2;

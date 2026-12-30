@@ -387,9 +387,12 @@ function yrSyncDots() {
     const dots = [...$("#yr-dots").children];
     const cards = [...$("#yr-flow").children];
     if (!dots.length) return;
-    const top = $("#yr-scroll").scrollTop;
+    const sc = $("#yr-scroll");
+    const top = sc.scrollTop;
     let cur = 0;
     cards.forEach((c, i) => { if (c.offsetTop <= top + 80) cur = i; });
+    // 贴底钳制: 尾卡比屏短, 滚到极限也带不到顶 — 滚到底直接亮最后一档
+    if (top + sc.clientHeight >= sc.scrollHeight - 2) cur = cards.length - 1;
     dots.forEach((d, i) => d.classList.toggle("on", i === cur));
   });
 }
