@@ -13,8 +13,8 @@ from ..schemas import (YearChargePoint, YearCharging, YearEffPoint,
                        YearReview, YearSummary)
 from .common import to_local, _year_bounds
 from .trips.trip_listing import _consumption, _eff_by_car
-from .year_review import (_addr_label, _by_year, _compare, _longest,
-                          _months, _places, _summary)
+from .year_review import (_addr_label, _by_year, _longest, _months,
+                          _places, _summary)
 
 TOP_CHARGE_POINTS: Final = 12    # 充电位图取的地点数
 
@@ -98,18 +98,15 @@ def year_review(session: Session, own: Session, year: int,
             summary=YearSummary(year=year, km=0.0, trips=0, driving_days=0,
                                 kwh=None, wh_per_km=None),
             longest=None, places=[], months=[], charging=charging,
-            compare=None, eff_points=[], charge_points=[], empty=True)
+            eff_points=[], charge_points=[], empty=True)
     km = sum(float(d.distance) for d, _, _ in this if d.distance is not None)
-    prev = grouped.get(year - 1, [])
     months = _months(session, this)
-    prev_months = _months(session, prev) if prev else []
     return YearReview(
         summary=_summary(session, year, this, km),
         longest=_longest(own, this),
         places=_places(this),
         months=months,
         charging=charging,
-        compare=_compare(year, this, prev, months, prev_months),
         eff_points=_eff_points(session, this),
         charge_points=_charge_points(session, year, car_id),
         empty=False)

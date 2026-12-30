@@ -81,12 +81,7 @@ def test_year_review_cards(db, owndb, auth):
     # 充电点位: 两次充电都在地址 1 (无坐标 → None)
     assert r["charge_points"] == [{"name": "华为立体车库", "lat": None,
                                    "lng": None, "sessions": 2, "kwh": 90.0}]
-    # 同比: 2025 只有 4 月起 → partial + prev_from + 逐月对照数据
-    cp = r["compare"]
-    assert cp["km"] == 150.0 and cp["km_prev"] == 10.0
-    assert cp["partial"] is True and cp["prev_from"] == "2025-04-01"
-    assert [(m["month"], m["km"]) for m in cp["prev_months"]] == \
-        [("2025-04", 10.0)]
+    assert "compare" not in r            # 同比卡 3.18.0 续撤
     assert "savings" not in r            # 省钱/减排 3.17.0 退役
 
 
@@ -100,7 +95,7 @@ def test_year_review_empty_year(db, auth):
     assert r["summary"]["km"] == 0 and r["summary"]["trips"] == 0
     assert r["longest"] is None and r["months"] == []
     assert r["places"] == [] and r["eff_points"] == []
-    assert r["charge_points"] == [] and r["compare"] is None
+    assert r["charge_points"] == []
 
 
 def test_year_review_default_year(db, auth):

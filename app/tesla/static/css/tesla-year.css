@@ -6,7 +6,6 @@
    令牌, 数字不上色; 触屏无 hover, 交互靠点选。 */
 #view-yearreview {
   --blue: #3987e5;      /* 轨迹/柱/散点色 (与足迹页轨迹线一致) */
-  --amber: #ff9f0a;     /* 同比不完整标注 */
 }
 
 /* 故事流: 强制贴卡推进, stop:always 防快甩跳卡 */
@@ -37,7 +36,14 @@
 
 .yr-kicker { font-size: 15px; color: var(--ink-2); margin-bottom: 10px; }
 .yr-note { font-size: 13px; color: var(--ink-3); margin-top: 12px; line-height: 1.6; }
-.yr-flag { display: block; color: var(--amber); margin-top: 4px; }
+/* 封面注记: 项目符号列表 (2026-12-30 用户点名换行加符号) */
+.yr-note-list { list-style: none; margin: 12px 0 0; padding: 0;
+                font-size: 13px; color: var(--ink-3); line-height: 1.9; }
+.yr-note-list li { display: flex; align-items: center; justify-content: center;
+                   gap: 8px; }
+.yr-note-list li::before { content: ""; width: 4px; height: 4px;
+                           border-radius: 50%; background: var(--blue);
+                           opacity: .7; flex: none; }
 .yr-place { font-size: 30px; font-weight: 700; color: var(--ink-1); line-height: 1.3; }
 .yr-route { font-size: 17px; color: var(--ink-1); margin-top: 10px; line-height: 1.5; }
 
@@ -59,28 +65,18 @@
 .yr-bar { flex: 1; height: 100%; padding: 0; border: 0; background: none;
           display: flex; flex-direction: column; justify-content: flex-end; }
 .yr-bar i { display: block; height: calc(var(--h, 0) * 1%); background: var(--blue);
-            opacity: .45; border-radius: 4px 4px 0 0; transition: opacity .2s; }
+            opacity: .45; border-radius: 4px 4px 0 0; transition: opacity .2s;
+            /* 柱状动效 (3.18.0 续): 卡入场逐柱错峰长高, 延迟走 --d (JS 按
+               月序给 40ms 步进); scaleY 变形 transform-origin 收在底 */
+            transform: scaleY(0); transform-origin: bottom;
+            transition: opacity .2s, transform .55s var(--ease-swipe);
+            transition-delay: calc(var(--d, 0) * 1ms); }
+.yr-card.on .yr-bar i { transform: scaleY(1); }
 .yr-bar.on i { opacity: 1; }
 .yr-bar.gap i { height: 2px; opacity: .18; }
 .yr-bar span { font-size: 10px; color: var(--ink-3); padding-top: 6px; }
 .yr-bars-lb { font-size: 14px; color: var(--ink-1); margin-top: 10px;
               font-variant-numeric: tabular-nums; }
-
-/* 同比逐月双柱: 每月两根 (当年亮 / 上一年暗), 2px 柱间缝 */
-.yr-dual { display: flex; align-items: flex-end; gap: 5px; height: 132px; }
-.yr-dg { flex: 1; height: 100%; display: flex; flex-direction: column; }
-.yr-dg .col { flex: 1; min-height: 0; display: flex; align-items: flex-end; gap: 2px; }
-.yr-dg i { display: block; flex: 1; height: calc(var(--h, 0) * 1%);
-           border-radius: 4px 4px 0 0; background: var(--blue); }
-.yr-dg i.a { opacity: 1; }
-.yr-dg i.b { opacity: .35; }
-.yr-dg i.stub { height: 2px; opacity: .15; }
-.yr-dg span { font-size: 10px; color: var(--ink-3); padding-top: 6px; text-align: center; }
-.yr-legend { display: flex; align-items: center; justify-content: center;
-             gap: 8px; font-size: 13px; color: var(--ink-2);
-             font-variant-numeric: tabular-nums; margin-bottom: 12px; flex-wrap: wrap; }
-.yr-legend i { width: 10px; height: 10px; border-radius: 3px; background: var(--blue); }
-.yr-legend i.b { opacity: .35; }
 
 /* top5 横条: 名 + 条 + 数, 名字不压条 */
 .yr-hbars { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }

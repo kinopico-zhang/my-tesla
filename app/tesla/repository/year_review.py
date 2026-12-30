@@ -5,14 +5,12 @@
 年份口径: 本地年 (库内 UTC 裸时间戳, Python 侧按本地年分组 —— 与月度
 统计同款, 免 to_char 方言差异)。"""
 import json
-from datetime import date
 from typing import Any, Final
 
 from sqlalchemy.orm import Session
 
 from ..models import Address
-from ..schemas import (YearCompare, YearLongest, YearMonth, YearPlace,
-                       YearSummary)
+from ..schemas import (YearLongest, YearMonth, YearPlace, YearSummary)
 from .common import fdate, to_local, _clean_addr, _keep_pairs
 from .map_roads import roads_rows
 from .trips.trip_listing import _consumption, _eff_by_car
@@ -108,19 +106,3 @@ def _months(session: Session, rows: list[Any]) -> list[YearMonth]:
             kwh=round(sum(kwhs), 1) if kwhs else None,
             wh_per_km=round(sum(kwhs) / km * 1000) if kwhs and km else None))
     return months
-
-
-def _compare(year: int, this: list[Any], prev: list[Any],
-             months: list[Any], prev_months: list[Any]) -> YearCompare | None:
-    """与上一年全年直比 (用户拍板: 直比 + 醒目标注); 上一年无数据 = None。"""
-    if not prev:
-        return None
-    first = min(to_local(d.start_date) for d, _, _ in prev).date()
-    partial = first > date(year - 1, 1, 2)
-    km_prev = sum(float(d.distance) for d, _, _ in prev
-                  if d.distance is not None)
-    return YearCompare(
-        km=round(sum(m.km for m in months), 1), km_prev=round(km_prev, 1),
-        trips=len(this), trips_prev=len(prev),
-        prev_from=fdate(min(d.start_date for d, _, _ in prev))
-        if partial else None, partial=partial, prev_months=prev_months)

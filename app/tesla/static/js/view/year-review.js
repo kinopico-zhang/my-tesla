@@ -37,9 +37,12 @@ function yrCard(inner, cls) {
 
 function yrCover(s) {
   return yrCard(`<p class="yr-kicker">我的 ${esc(s.year)}</p>
-    <div class="yr-hero"><span class="yr-num">${yrInt(s.km)}</span><span class="yr-unit">km</span></div>
-    <p class="yr-note">月均 ${yrInt(s.km / 12)} km · 平均每天 ${yrInt(s.km / 365)} km
-      · 这一年, 车辙加起来有这么长</p>`, "yr-cover");
+    <div class="yr-hero"><span class="yr-num" data-count="${Math.round(s.km)}">${yrInt(s.km)}</span><span class="yr-unit">km</span></div>
+    <ul class="yr-note-list">
+      <li>月均 ${yrInt(s.km / 12)} km</li>
+      <li>平均每天 ${yrInt(s.km / 365)} km</li>
+      <li>这一年, 车辙加起来有这么长</li>
+    </ul>`, "yr-cover");
 }
 
 /* 月柱: 12 槽, 有月出柱, 值点选读数 (触屏无 hover, 点柱即读数) */
@@ -57,7 +60,7 @@ function yrBarRow(months, get, unit, id) {
     const h = v ? Math.max(6, Math.round(v / max * 100)) : 0;
     html += `<button type="button" class="yr-bar${m ? "" : " gap"}${mm === bestMm ? " on" : ""}" data-mm="${mm}"
       data-chart="${id}"${v ? "" : " disabled"} aria-label="${i} 月">
-      <i${v ? ` style="--h:${h}"` : ""}></i><span>${i}</span></button>`;
+      <i${v ? ` style="--h:${h};--d:${i * 40}"` : ""}></i><span>${i}</span></button>`;
   }
   const bm = bym.get(bestMm);
   const lb = bm ? `${bm.month.replace("-", " 年 ")} 月 · ${yrInt(bestV)} ${unit}` : "—";
@@ -67,7 +70,7 @@ function yrBarRow(months, get, unit, id) {
 
 function yrLongest(l) {
   return yrCard(`<p class="yr-kicker">最长一程</p>
-    <div class="yr-hero sm"><span class="yr-num">${yrInt(l.km)}</span><span class="yr-unit">km</span></div>
+    <div class="yr-hero sm"><span class="yr-num" data-count="${Math.round(l.km)}">${yrInt(l.km)}</span><span class="yr-unit">km</span></div>
     <p class="yr-route">${esc(l.start)} → ${esc(l.end)}</p>
     <p class="yr-note">${esc(l.date)}</p>
     ${l.route.length >= 2 ? '<div class="yr-amap" data-kind="route"></div>' : ""}`);
@@ -94,37 +97,10 @@ function yrMonthsCard(ms) {
     ${yrBarRow(ms, m => m.km, "km", "mk")}`);
 }
 
-function yrCompare(c) {
-  const a = c.months || yrData.months;
-  const bym = new Map(a.map(m => [m.month.slice(5), m]));
-  const bpm = new Map(c.prev_months.map(m => [m.month.slice(5), m]));
-  const max = Math.max(...a.map(m => m.km), ...c.prev_months.map(m => m.km), 1);
-  let cols = "";
-  for (let i = 1; i <= 12; i++) {
-    const mm = String(i).padStart(2, "0");
-    const t = bym.get(mm), p = bpm.get(mm);
-    const th = t ? Math.max(4, Math.round(t.km / max * 100)) : 0;
-    const ph = p ? Math.max(4, Math.round(p.km / max * 100)) : 0;
-    cols += `<div class="yr-dg"><div class="col">`
-      + (th ? `<i class="a" style="--h:${th}"></i>` : `<i class="stub"></i>`)
-      + (ph ? `<i class="b" style="--h:${ph}"></i>` : `<i class="stub"></i>`)
-      + `</div><span>${i}</span></div>`;
-  }
-  const delta = c.km_prev > 0
-    ? `比上一年${c.km >= c.km_prev ? "多" : "少"} ${yrInt(Math.abs(c.km - c.km_prev))} km`
-    : "上一年没有行程";
-  return yrCard(`<p class="yr-kicker">这一年 vs 上一年</p>
-    <div class="yr-legend"><i class="a"></i>${esc(c.trips)} 次 · ${yrInt(c.km)} km
-      <i class="b"></i>${esc(c.trips_prev)} 次 · ${yrInt(c.km_prev)} km</div>
-    <div class="yr-dual">${cols}</div>
-    <p class="yr-note">${delta}${c.partial && c.prev_from
-      ? `<span class="yr-flag">※ 上一年数据自 ${esc(c.prev_from.replace(/-/g, "/"))} 起, 全年直比偏小</span>` : ""}</p>`);
-}
-
 function yrEnergy(s, months) {
   const hasKwh = months.some(m => m.kwh != null);
   return yrCard(`<p class="yr-kicker">一年能耗</p>
-    <div class="yr-hero sm"><span class="yr-num">${s.kwh == null ? "—" : yrInt(s.kwh)}</span><span class="yr-unit">kWh</span></div>
+    <div class="yr-hero sm"><span class="yr-num"${s.kwh == null ? "" : ` data-count="${Math.round(s.kwh)}"`}>${s.kwh == null ? "—" : yrInt(s.kwh)}</span><span class="yr-unit">kWh</span></div>
     <p class="yr-note">${s.wh_per_km == null ? "电量口径未定标, 只报次数不报电耗"
       : `年均 ${s.wh_per_km} Wh/km`}</p>
     ${hasKwh ? `<p class="yr-chart-cap">逐月电耗</p>${yrBarRow(months, m => m.kwh, "kWh", "kwh")}` : ""}`);
@@ -158,8 +134,8 @@ function yrCharging(c, cps) {
   const hasMap = cps.some(p => p.lat != null && p.lng != null);
   return yrCard(`<p class="yr-kicker">充电</p>
     <div class="yr-duo">
-      <div><span class="yr-num sm">${yrInt(c.sessions)}</span><span class="yr-unit">次</span></div>
-      <div><span class="yr-num sm">${yrInt(c.kwh_added)}</span><span class="yr-unit">kWh</span></div>
+      <div><span class="yr-num sm" data-count="${c.sessions}">${yrInt(c.sessions)}</span><span class="yr-unit">次</span></div>
+      <div><span class="yr-num sm" data-count="${Math.round(c.kwh_added)}">${yrInt(c.kwh_added)}</span><span class="yr-unit">kWh</span></div>
     </div>
     <p class="yr-note">平均每次 ${c.sessions ? Math.round(c.kwh_added / c.sessions) : "—"} kWh</p>
     ${hasMap ? '<div class="yr-amap" data-kind="charge"></div><p class="yr-chart-cap">常去的充电点 (圆越大次数越多)</p>' : ""}`);
@@ -197,7 +173,6 @@ function yrRender() {
       () => r.longest ? yrLongest(r.longest) : "",
       () => r.places.length ? yrPlaces(r.places) : "",
       () => r.months.length ? yrMonthsCard(r.months) : "",
-      () => r.compare ? yrCompare(r.compare) : "",
       () => yrEnergy(s, r.months),
       () => yrEfficiency(r.eff_points),
       () => r.charging.sessions ? yrCharging(r.charging, r.charge_points) : "",
@@ -216,6 +191,7 @@ function yrRender() {
     es.forEach(x => {
       if (!x.isIntersecting) return;
       x.target.classList.add("on");
+      x.target.querySelectorAll(".yr-num[data-count]").forEach(yrCountUp);
       const holder = x.target.querySelector(".yr-amap");
       if (holder && !holder.dataset.mapped) yrInitCardMap(holder);
     });
@@ -288,6 +264,23 @@ async function yrInitCardMap(holder) {
          noKey 引导同思路, 年度卡不值得整卡红脸) */
     }
   }
+}
+
+/* ---------------- 数字滚动 (卡入场时大数字从 0 数上来) ---------------- */
+function yrCountUp(el) {
+  const target = +el.dataset.count;
+  if (el.dataset.done || !Number.isFinite(target) || target <= 0) return;
+  el.dataset.done = "1";
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const t0 = performance.now();
+  const dur = 1100;
+  const fmt = v => Math.round(v).toLocaleString("zh-CN");
+  const tick = now => {
+    const p = Math.min(1, (now - t0) / dur);
+    el.textContent = fmt(target * (1 - Math.pow(1 - p, 3)));   // ease-out
+    if (p < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
 }
 
 /* ---------------- 滚动与点选 ---------------- */

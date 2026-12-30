@@ -44,18 +44,6 @@ class YearMonth(BaseModel):
     wh_per_km: int | None
 
 
-class YearCompare(BaseModel):
-    """与上一年全年直比 (2026-12-29 用户拍板: 直比 + 醒目标注, 不做同窗)。"""
-
-    km: float
-    km_prev: float
-    trips: int
-    trips_prev: int
-    prev_from: str | None        # 上一年首行程日期 (不完整时给前端标注)
-    partial: bool                # 上一年数据不自年初起 (缺前段)
-    prev_months: list[YearMonth]  # 上一年逐月 (同比双柱的对照柱)
-
-
 class YearEffPoint(BaseModel):
     """电耗散点的一个点: t=平均气温 (°C), w=该程平均电耗 (Wh/km),
     m=月份 (1-12, 前端按季节着深浅)。"""
@@ -90,7 +78,6 @@ class YearReview(BaseModel):
     places: list[YearPlace]
     months: list[YearMonth]
     charging: YearCharging
-    compare: YearCompare | None
     eff_points: list[YearEffPoint]
     charge_points: list[YearChargePoint]
     empty: bool                  # 该年行程与充电都为零 → 前端空态卡
