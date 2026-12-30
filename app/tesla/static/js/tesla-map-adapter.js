@@ -1,9 +1,7 @@
-// tesla-map-adapter.js — 地图引擎层: 服务商注册表见服务端 map_providers
-// (2026-12-17 用户令「设置页支持地图供应商切换」—— 服务端已双厂商, 引擎
-// 侧百度方言随下一批落地, 本文件的渲染路仍是高德直通; 百度浏览器端 AK
-// 的候选探针 probeBaiduKey 先行住这, 引擎知识不出这个文件的纪律不变)。
-// 四个地图视图 (足迹/充电地图/实时/轨迹弹层) 统一经 mapLib 建图建层,
-// 直通原生 AMap 对象;
+// tesla-map-adapter.js — 地图引擎层: 高德单服务商 (2026-09-25 用户点名
+// 「地图只保留高德」, 更早的多服务商切换整链退役 —— 官方源/国内镜像/
+// 本地瓦片垫片全拆, 退役棘轮见 test_map_adapter)。四个地图视图 (足迹/
+// 充电地图/实时/轨迹弹层) 统一经 mapLib 建图建层, 直通原生 AMap 对象;
 // 坐标口径也归这管: 高德渲染要 GCJ-02, 视图统一喂 WGS-84 点、经
 // mapLib.gcj() 转渲染坐标。高德驾车规划 (断档补路 + 高速费估价) 同在这层;
 // 设置页「测试」钮的候选 Key 探针 (独立 iframe 装引擎, 逆地理验真伪) 也
@@ -121,82 +119,6 @@ const mapLib = (() => {
     });
   }
 
-  /* 设置页「测试」钮的百度候选 AK 探针 (2026-12-17 适配层批; 2026-12-18
-     v16 生产实锤修复): 百度 v1.0 装载器 (api?v=1.0) 的二段 —— 真引擎
-     getscript (911KB) —— 是 document.write 注入的, 只在「解析中的文档」里
-     合法。旧路 (v15): about:blank iframe + 异步 append 装载器 → 文档已关
-     闭 + 异步外部脚本, document.write 按 HTML 规范被浏览器静默吞掉,
-     BMapGL 永远起不来 —— 任何 AK、任何浏览器都必报「引擎没起来 (AK 不
-     对?)」, 与 AK 真伪无关 (高德 2.0 装载器不走 document.write, 同款
-     iframe 探针在高德侧无此坑)。修法: 换 srcdoc, 装载器当文档内同步脚本
-     跑, document.write 落回解析器, 二段合法注入 (与官方 <script> 贴头
-     用法同构)。批3 主引擎装载同坑, 到时候也走 srcdoc 路。
-     引擎起来后建一张小图等 load —— load 是瓦片/config 网络请求驱动的
-     (不是 rAF 画帧), 离屏一般也能到; 到了 = 百度运行时验过 AK (getscript
-     对乱 AK 也照发 911KB, 真伪只在运行时请求上)。8 秒没 load 但引擎在:
-     报「引擎已装载, 出图未确认」按通过放行 (iOS 离屏掐网络回调的兜底,
-     真伪以真机地图渲染为准); 引擎 20 秒没起来: 拒 (装载链断了)。45 秒
-     总闸。 */
-  function probeBaiduKey(ak) {
-    return new Promise((resolve, reject) => {
-      const fr = document.createElement("iframe");
-      // srcdoc 单引号包 HTML, 里面用双引号; ak encodeURIComponent 过。
-      // 首段 onerror 抑制器: 帧是即抛即弃的探针, 百度引擎的遥测回调
-      // (logCbk*) 在帧被拆后会空引用炸 uncaught —— 帧内吞掉, 不污染
-      // 宿主页的「零 JS 错」口径 (探针自己的失败走 try/catch + 超时, 不
-      // 指望 uncaught)
-      fr.srcdoc = '<script>window.onerror = () => true;</script>'
-        + '<script src="https://api.map.baidu.com/api?v=1.0&type=webgl&ak='
-        + encodeURIComponent(ak) + '"></script>';
-      fr.style.cssText = "position:fixed;left:-9999px;top:0;width:220px;height:220px;border:0;";
-      let kill = 0, poll = 0, engineKill = 0;
-      const fin = (fn, arg) => {
-        clearTimeout(kill); clearTimeout(engineKill); clearInterval(poll);
-        /* 拆帧分两步: 百度的遥测是循环打点 (jsapi_log 的 logCbk JSONP +
-           引擎滞后初始化), verdict 出完还在路上 —— 帧一拆, 晚到的回调撞
-           空引用炸 uncaught。先立即导航进「墓地」空文档 (带 onerror 抑制
-           器: 用户控制台不再报; 导航顺带作废旧文档挂起的回调), 1.5s 后
-           再拆元素。CDP 级的第三方异常探针侧无法全消, 属引擎内部
-           噪音不算页面错误 */
-        fr.srcdoc = '<script>window.onerror = () => true;</script>';
-        setTimeout(() => fr.remove(), 1500);
-        fn(arg);
-      };
-      kill = setTimeout(() => fin(reject, new Error("测试超时")), 45000);
-      let booted = false;
-      const boot = async () => {
-        if (booted) return;
-        const win = fr.contentWindow;
-        if (!win || !win.BMapGL) return;   // 二段还在路上, 等下一轮 poll/onload
-        booted = true;
-        try {
-          const doc = win.document;
-          const div = doc.createElement("div");
-          div.style.cssText = "width:200px;height:200px";
-          doc.body.appendChild(div);
-          const map = new win.BMapGL.Map(div);
-          map.centerAndZoom(new win.BMapGL.Point(114.05, 22.55), 13);
-          const verdict = await new Promise(res => {
-            let done = false;
-            map.addEventListener("load", () => { done = true; res("正常"); });
-            setTimeout(() => { if (!done) res(null); }, 8000);
-          });
-          if (verdict) { fin(resolve, verdict); return; }
-          fin(resolve, "引擎已装载, 出图未确认 (离屏可能被掐; AK 真伪以地图渲染为准)");
-        } catch (err) {
-          fin(reject, err);
-        }
-      };
-      // 装载链闸: 20 秒没见 BMapGL = 二段没落地 (网络不通/百度改了装载器)
-      engineKill = setTimeout(() => {
-        if (!booted) fin(reject, new Error("引擎没起来 (网络不通或接口有变?)"));
-      }, 20000);
-      fr.onload = boot;
-      poll = setInterval(boot, 50);   // WebKit: onload 不保证, 轮询双保险
-      document.body.appendChild(fr);
-    });
-  }
-
   /* 设置页「测试」钮的候选 Key 探针 (2026-10-06 二修): 独立 iframe 里装指定
      Key/安全码的引擎, 打一发逆地理验真伪 —— 引擎脚本对格式合法的坏 Key
      照样下发, 图也照样渲染 (complete 照样触发), 真伪只在服务接口上验,
@@ -277,7 +199,7 @@ const mapLib = (() => {
     version,
     createMap, polyline, circleMarker, marker, pixel, bounds, heatMap,
     gcj, drivingSearch,
-    probeKey, probeBaiduKey,
+    probeKey,
   };
   return api;
 })();

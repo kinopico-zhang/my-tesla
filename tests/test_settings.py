@@ -55,27 +55,6 @@ def test_settings_save_amap_and_map_config_reflects(auth):
     assert auth.get("/tesla/map/api/config").json()["amap_key"] == "abcd1234efgh5678"
 
 
-def test_provider_switch_never_locks_app_behind_wizard(auth, owndb):
-    """切换服务商不锁应用 (2026-12-17 实锤修复): 已配好高德的安装在设置页
-    点了百度、百度钥匙没填 —— 向导门 (wizard_missing) 不许因此把 /tesla
-    锁进向导 (向导无跳过)。任一家钥匙配齐即算配过; 两家都空才算没配。"""
-    # 起手: 高德配齐 (conftest 种的口径), provider 切到百度, 百度钥匙空
-    r = auth.post("/tesla/api/settings", json={"map_provider": "baidu"})
-    assert r.status_code == 200 and r.json()["amap"]["provider"] == "baidu"
-    assert auth.get("/tesla").status_code == 200    # 不 302 去 /setup
-    st = auth.get("/api/setup-status").json()
-    assert "amap" not in st["missing"], st
-    # 反向: 两家都没配 (首启) → 向导把门
-    row = owndb.query(AppSetting).get(1)
-    row.amap_key, row.amap_web_key = "", ""
-    owndb.commit()
-    assert "amap" in auth.get("/api/setup-status").json()["missing"]
-    # 百度配齐也算配过 (首启走百度路)
-    row.baidu_js_ak, row.baidu_server_ak = "bjs-12345678", "bsv-87654321"
-    owndb.commit()
-    assert "amap" not in auth.get("/api/setup-status").json()["missing"]
-
-
 def test_settings_map_provider_field_live(auth, monkeypatch):
     """服务商字段复活 (2026-12-16 适配层批, 用户令「百度和高德二选一, 凭据
     全存库」): 状态带 provider + 百度两枚掩码; env 的 MAP_PROVIDER/AMAP_STYLE
@@ -328,24 +307,24 @@ def test_settings_views_and_entries(auth):
     assert 'id="tm-host"' in row2 and 'id="tm-port"' in row2, "主机和端口该在同一行"
     for alone in ('id="tm-name"', 'id="tm-user"', 'id="tm-pass"'):
         assert alone not in row2, f"{alone} 该自己占一行"
-    # 测试/保存统一行 (2026-12-18 用户令「测试, 保存统一放在下面」): 四张
-    # Key 卡的卡内按钮行整组退役, 全页一对钉在钥匙卡下面 (测试次钮在前、
-    # 保存主钮在后 —— 先测后存; 2026-10-06 的「添加测试按钮」「测试正常
-    # 才能保存」口径不变, 只是收拢成一对)
-    for frag in ('class="btn-row map-actions"',
-                 'class="plain" id="map-test">测试</button>',
-                 'class="primary" id="map-save">保存</button>'):
-        assert frag in html, f"地图设置缺统一测试/保存行 {frag}"
+    # 测试钮 (2026-10-06 用户点名「添加两个测试按钮」+ 同日追点「测试正常
+    # 只显示正常就行了, 只有测试正常才能保存」): 两张 Key 卡各一枚, 与保存
+    # 主钮 .btn-row 并排 (次钮 .plain 描边蓝字)
+    for frag in ('id="amap-test"', 'id="amap-web-test"',
+                 'class="plain" id="amap-test">测试</button>',
+                 'class="plain" id="amap-web-test">测试</button>'):
+        assert frag in html, f"地图设置缺测试钮 {frag}"
     sm = auth.get("/tesla/static/js/view/settings-map.js").text
-    for frag in ('$("#map-test").addEventListener',
-                 '$("#map-save").addEventListener',
-                 "mapLib.probeKey(",              # 高德 Web端候选: 走适配层探针
+    for frag in ('$("#amap-test").addEventListener',
+                 "mapLib.probeKey(",              # Web端候选: 走适配层探针
                                                      # (独立 iframe 建小图, 探针本体钉在 test_map_adapter)
-                 "mapLib.probeBaiduKey(",         # 百度浏览器端 AK 同一支探针
-                 'sendJSON("/tesla/map/api/web-key-test"',   # 服务端候选 POST 给服务端
-                 '{ key: $("#amap-web-key").value.trim() }',   # 高德 Web服务候选打包
-                 "保存消费掉通行",               # 通行一次性: 存完回灰再存要重测
-                 '$("#map-save").disabled',      # 保存闸: 两把全过才解锁
+                 '$("#amap-web-test").addEventListener',
+                 'sendJSON("/tesla/map/api/web-key-test"',   # Web服务候选 POST 给服务端
+                 'JSON.stringify({ key:',
+                 "toast(verdict)",               # 通过转述探针回话
+                                                     # (正常 / Key 有效但限流), 不再写死「正常」
+                 '$("#amap-save").disabled',      # 保存闸: 测试通过才解锁
+                 '$("#amap-web-save").disabled',
                  'addEventListener("input"'):     # 输入一变作废重测
         assert frag in sm, f"地图设置脚本缺 {frag}"
     # 安全码掩码回显住 placeholder (2026-10-06 用户点名「安全码也是头尾」);
@@ -365,26 +344,9 @@ def test_settings_views_and_entries(auth):
     for frag in (".btn-row {", ".plain {"):
         assert frag in css, f"设置样式缺 {frag}"
     assert ".howto" not in css            # 折叠块样式随说明一起退役
-    # 服务商切换复活 (2026-12-17 用户令「设置页支持地图供应商切换」);
-    # 2026-12-18 用户令「切换改成下拉菜单」: 分段药丸 (prov-opt) 在设置页
-    # 退役 (向导还在用, 样式留在 css), <select> 点选即存 (口径不变),
-    # 百度两卡入册 —— 正钉在前; 地图样式选择/长说明仍退役 (样式固定幻影
-    # 黑住适配层), 旧版 v1 服务商「下拉」骨架 (map-provider) 仍不许回魂
-    for frag in ('id="prov-select"', '<option value="amap">高德</option>',
-                 '<option value="baidu">百度</option>',
-                 'id="baidu-js-ak"', 'id="baidu-server-ak"',
-                 'JSON.stringify({ map_provider: prov })',
-                 "probeBaiduKey"):
-        assert frag in html, f"服务商切换片段缺失: {frag}"
-    assert ".prov-opt.on {" in css   # 向导的 radio 行样式仍在 (设置页不用了)
-    assert ".po-check {" in css
-    for gone in ('id="map-provider"', "syncProviderRows",
-                 # 四卡各自的 [保存][测试] 行 2026-12-18 随统一底行退役
-                 # (id 前缀 amap-/amap-web-/baidu-js-/baidu-srv- 别回潮)
-                 'id="amap-save"', 'id="amap-test"',
-                 'id="amap-web-save"', 'id="amap-web-test"',
-                 'id="baidu-js-save"', 'id="baidu-js-test"',
-                 'id="baidu-srv-save"', 'id="baidu-srv-test"',
+    # 服务商切换/地图样式选择/长说明已退役 (2026-09-25/10-05, 用户点名):
+    # 下拉/收组逻辑/样式保存不许回潮; 样式固定幻影黑住适配层
+    for gone in ('id="map-provider"', "map_provider:", "syncProviderRows",
                  'id="amap-rows"', '<option value="osm">',
                  'id="amap-style"', "amap_style:", "styles/darkblue",
                  'id="amap-style-custom"', 'id="amap-now"', 'id="amap-web-now"',

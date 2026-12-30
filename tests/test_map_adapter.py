@@ -105,24 +105,12 @@ def test_settings_map_change_resets_adapter(auth):
     """设置页改地图配置 (Key/安全码; 样式 2026-10-05 退役): reset 作废缓存
     配置 + 预热新引擎, maplib:swap 事件让三张常驻地图 (足迹/充电/轨迹弹层)
     自毁, 下次进视图自动重建 —— 免整页刷新 (换高德 Key 除外, Key 绑在引擎
-    脚本上); 高德引擎装过就不重装 (换安全码免刷新的前提)。服务商切换复活
-    (2026-12-17 用户令「设置页支持地图供应商切换」; 2026-12-18 换 <select>
-    下拉): 百度两卡入册 (引擎侧百度方言下一批, 候选 AK 探针已进适配层);
-    旧版 v1 服务商「下拉」骨架仍不许回潮。"""
+    脚本上); 高德引擎装过就不重装 (换安全码免刷新的前提)。服务商下拉已随
+    「只留高德」整组退役, 不许回潮。"""
     html = _shell(auth)
     assert 'id="map-provider"' not in html
     assert 'id="amap-rows"' not in html
-    for frag in ('id="prov-select"', "probeBaiduKey", "map_provider: prov"):
-        assert frag in html, f"服务商切换片段缺失: {frag}"
-    adapter_src = ADAPTER.read_text(encoding="utf-8")
-    assert "probeBaiduKey" in adapter_src
-    # v16 (2026-12-18 生产实锤): 百度 v1.0 装载器的二段 (getscript) 走
-    # document.write —— 只在解析中的文档合法; 异步注入 about:blank 会被
-    # 规范吞掉, BMapGL 永远起不来 (「引擎没起来」与 AK 真伪无关, 任何
-    # 浏览器必炸)。探针换 srcdoc: 装载器当文档内同步脚本跑, document.write
-    # 落回解析器 —— 主引擎装载 (批3) 同坑, 也得走这条路
-    assert "fr.srcdoc" in adapter_src
-    assert "api?v=1.0&type=webgl&ak=" in adapter_src
+    assert "map_provider" not in html
     assert "mapLib.reset();" in html
     assert 'dispatchEvent(new CustomEvent("maplib:swap"))' in html
     # 样式已退役 (2026-10-05): 换 Key/安全码后的 toast 不再分样式档
