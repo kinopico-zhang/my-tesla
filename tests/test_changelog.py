@@ -17,6 +17,7 @@ def test_versions_newest_first_and_wellformed():
     """新→老; 每版字段齐全, 文案是用户视角的一句话 (不夹技术黑话)。"""
     vs = changelog.entries()
     assert [v.version for v in vs] == [
+        "3.19.0",
         "3.18.0",
         "3.17.0",
         "3.16.0",
@@ -63,7 +64,7 @@ def test_version_data_lives_in_json_dir():
     里, app/ 下不再有 changelog_versions_*.py —— 新批次 = 加一个 json。"""
     data_dir = Path(changelog.__file__).parent / "changelog_data"
     files = sorted(data_dir.glob("*.json"))
-    assert len(files) == 41    # 拆分时代 23 批 + 3.6.0 ~ 3.18.0 十八批
+    assert len(files) == 42    # 拆分时代 23 批 + 3.6.0 ~ 3.19.0 十九批
     assert not list((data_dir.parent).glob("changelog_versions_*.py"))
     loaded = {v.version for v in changelog.entries()}
     for f in files:                               # 每个文件都被装载 (无孤儿)

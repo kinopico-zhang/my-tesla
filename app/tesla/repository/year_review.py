@@ -11,8 +11,8 @@ from typing import Any, Final
 from sqlalchemy.orm import Session
 
 from ..models import Address
-from ..schemas import (YearCompare, YearLongest, YearMonth, YearPlace,
-                       YearSummary)
+from ..schemas import (YearCompare, YearEdgeTrip, YearLongest, YearMonth,
+                       YearPlace, YearSummary)
 from .common import fdate, to_local, _clean_addr, _keep_pairs
 from .map_roads import roads_rows
 from .trips.trip_listing import _consumption, _eff_by_car
@@ -68,6 +68,42 @@ def _longest(own: Session, rows: list[Any]) -> YearLongest | None:
     return YearLongest(km=round(float(d.distance), 1), start=_addr_label(s),
                        end=_addr_label(e), date=fdate(d.start_date),
                        route=pairs)
+
+
+def _edge_trip(own: Session, row: Any | None,
+               use_arrival: bool) -> YearEdgeTrip | None:
+    """极值行程卡 (最晚到达 / 最早出发, 3.19.0): 标题时刻取到达或出发,
+    路线线稿与最长一程同口径 (走过之路, 没拟合 = 空线文字照出)。"""
+    if row is None:
+        return None
+    d, s, e = row
+    pairs: list[list[float]] = []
+    for road in roads_rows(own, [int(d.id)]):
+        pairs = _keep_pairs(json.loads(road.pts) if road.pts else [],
+                            LONGEST_ROUTE_PER)
+    moment = to_local(d.end_date if use_arrival else d.start_date)
+    return YearEdgeTrip(km=round(float(d.distance or 0.0), 1),
+                        start=_addr_label(s), end=_addr_label(e),
+                        date=fdate(d.start_date),
+                        time=moment.strftime("%H:%M") if moment else "—",
+                        route=pairs)
+
+
+def _latest_row(rows: list[Any]) -> Any | None:
+    """到得最晚的一程 (按本地当日到达时刻取最大)。"""
+    def key(row: Any) -> int:
+        d = row[0].end_date
+        lt = to_local(d) if d else None
+        return lt.hour * 60 + lt.minute if lt else -1
+    return max(rows, key=key, default=None)
+
+
+def _earliest_row(rows: list[Any]) -> Any | None:
+    """出发最早的一程 (按本地当日出发时刻取最小)。"""
+    def key(row: Any) -> int:
+        lt = to_local(row[0].start_date)
+        return lt.hour * 60 + lt.minute
+    return min(rows, key=key, default=None)
 
 
 def _places(rows: list[Any]) -> list[YearPlace]:

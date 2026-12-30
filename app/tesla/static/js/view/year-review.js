@@ -73,6 +73,15 @@ function yrLongest(l) {
     ${l.route.length >= 2 ? '<div class="yr-amap" data-kind="route"></div>' : ""}`);
 }
 
+function yrEdgeTrip(t, kind) {
+  const late = kind === "late";
+  return yrCard(`<p class="yr-kicker">${late ? "最晚到达的一程" : "最早出发的一程"}</p>
+    <div class="yr-hero sm"><span class="yr-num">${esc(t.time)}</span></div>
+    <p class="yr-route">${esc(t.start)} → ${esc(t.end)}</p>
+    <p class="yr-note">${esc(t.date)} · ${yrInt(t.km)} km${t.route.length >= 2 ? "" : " · 这程没有路线数据"}</p>
+    ${t.route.length >= 2 ? `<div class="yr-amap" data-kind="${kind}"></div>` : ""}`);
+}
+
 function yrPlaces(ps) {
   const max = Math.max(...ps.map(p => p.trips), 1);
   const hasMap = ps.some(p => p.lat != null && p.lng != null);
@@ -195,6 +204,8 @@ function yrRender() {
     const cardFns = [
       () => yrCover(s),
       () => r.longest ? yrLongest(r.longest) : "",
+      () => r.latest ? yrEdgeTrip(r.latest, "late") : "",
+      () => r.earliest ? yrEdgeTrip(r.earliest, "early") : "",
       () => r.places.length ? yrPlaces(r.places) : "",
       () => r.months.length ? yrMonthsCard(r.months) : "",
       () => r.compare ? yrCompare(r.compare) : "",
@@ -244,8 +255,10 @@ async function yrInitCardMap(holder) {
     try {
       await mapLib.ready();   // 引擎 + Key (缺 Key: e.noKey, 卡面留白文字照出)
       let map;
-      if (kind === "route" && yrData.longest) {
-        const route = yrData.longest.route;
+      const trip = kind === "route" ? yrData.longest
+        : kind === "late" ? yrData.latest : yrData.earliest;
+      if ((kind === "route" || kind === "late" || kind === "early") && trip) {
+        const route = trip.route;
         map = mapLib.createMap(holder, { zoom: 11, center: [114.05, 22.55] });
         const line = mapLib.polyline({
           path: route.map(p => mapLib.gcj(p)),
@@ -258,7 +271,7 @@ async function yrInitCardMap(holder) {
           fillOpacity: 1 }));
         map.add([line, ...marks]);
         map.setFitView([line], false, [40, 40, 40, 40]);
-        yrMaps.n_route = marks.length + 1;
+        yrMaps["n_" + kind] = marks.length + 1;
       } else if (kind === "places" || kind === "charge") {
         const pts = (kind === "places" ? yrData.places : yrData.charge_points)
           .filter(p => p.lat != null && p.lng != null);
