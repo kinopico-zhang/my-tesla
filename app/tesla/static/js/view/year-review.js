@@ -301,9 +301,13 @@ async function yrInitCardMap(holder) {
         });
         let max = 1;                    // 百万格不许展开 (炸栈实锤), 循环取
         stat.forEach(v => { if (v > max) max = v; });
-        const tierOpts = z => (z < 13
-          ? { strokeWeight: 1.5, strokeOpacity: 0.32 }   // 低倍: 细线淡化防糊
-          : { strokeWeight: 3, strokeOpacity: 0.55 });    // 高倍: 全精度
+        // 三档 (3.18.0 续 20: 定格瞬间精度消失实锤 — setBounds 落定在默认
+        // 档就被淡到 0.32): 默认档 (11~14) 只微调不淡化, 真缩小 (<11) 才
+        // 淡化防糊, 贴近 (≥14) 全精度; 初始按全精度画, 落定只降一档不跳眼
+        const tierOpts = z => (z < 11
+          ? { strokeWeight: 1.5, strokeOpacity: 0.32 }
+          : z < 14 ? { strokeWeight: 2.2, strokeOpacity: 0.5 }
+          : { strokeWeight: 3, strokeOpacity: 0.55 });
         const lines = flats.map(flat => {
           let hi = 0;
           for (let i = 0; i < flat.length; i += 2) {
@@ -319,7 +323,7 @@ async function yrInitCardMap(holder) {
           path.push(mapLib.gcj([flat[flat.length - 2], flat[flat.length - 1]]));
           return mapLib.polyline(Object.assign({
             path, strokeColor: RoadsGrid.stepColor(RoadsGrid.stepOf(hi, max)),
-            zIndex: 60 + RoadsGrid.stepOf(hi, max) }, tierOpts(11)));
+            zIndex: 60 + RoadsGrid.stepOf(hi, max) }, tierOpts(14)));
         });
         map.add(lines);
         map.on("zoomend", () => {
