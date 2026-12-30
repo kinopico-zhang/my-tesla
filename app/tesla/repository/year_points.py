@@ -13,7 +13,7 @@ from ..schemas import (YearBattery, YearChargePoint, YearCharging,
                        YearReview, YearSuperStation, YearSummary)
 from .charging import battery_health
 from .year_costs import _assassin, _expensive_stations
-from .common import fdate, _year_bounds
+from .common import _year_bounds
 from .year_review import (_addr_label, _by_year, _longest, _months,
                           _places, _summary)
 

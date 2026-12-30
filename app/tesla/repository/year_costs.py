@@ -68,5 +68,3 @@ def _expensive_stations(session: Session, year: int,
             price=round(float(cost) / float(kwh), 2),
             kwh=round(float(kwh), 1), cost=round(float(cost), 2)))
     return out
-
-
