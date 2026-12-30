@@ -10,10 +10,9 @@ from sqlalchemy.orm import Session
 
 from ..models import Address, Charge, ChargingProcess
 from ..schemas import (YearBattery, YearChargePoint, YearCharging,
-                       YearEffPoint, YearReview, YearSuperStation, YearSummary)
+                       YearReview, YearSuperStation, YearSummary)
 from .charging import battery_health
 from .common import to_local, _year_bounds
-from .trips.trip_listing import _consumption, _eff_by_car
 from .year_review import (_addr_label, _by_year, _longest, _months,
                           _places, _summary)
 
@@ -37,22 +36,6 @@ def _charging_year(session: Session, year: int,
                             for p in procs), 1),
         cost=round(sum(costs), 2) if costs else None,
         cost_sessions=len(costs))
-
-
-def _eff_points(session: Session, rows: list[Any]) -> list[YearEffPoint]:
-    """温度·电耗散点: 有气温也有电耗的行程才进 (口径同电耗统计)。"""
-    effs = _eff_by_car(session, {d.car_id for d, _, _ in rows})
-    points = []
-    for d, _, _ in rows:
-        if d.outside_temp_avg is None:
-            continue
-        wh = _consumption(d, effs.get(d.car_id))[1]
-        if wh is None:
-            continue
-        points.append(YearEffPoint(
-            t=round(float(d.outside_temp_avg), 1), w=int(wh),
-            m=to_local(d.start_date).month))
-    return points
 
 
 def _charge_points(session: Session, year: int,
@@ -150,7 +133,7 @@ def year_review(session: Session, own: Session, year: int,
             summary=YearSummary(year=year, km=0.0, trips=0, driving_days=0,
                                 kwh=None, wh_per_km=None),
             longest=None, places=[], months=[], charging=charging,
-            eff_points=[], battery=None, supercharger=None,
+            battery=None, supercharger=None,
             charge_points=[], empty=True)
     km = sum(float(d.distance) for d, _, _ in this if d.distance is not None)
     months = _months(session, this)
@@ -160,7 +143,6 @@ def year_review(session: Session, own: Session, year: int,
         places=_places(this),
         months=months,
         charging=charging,
-        eff_points=_eff_points(session, this),
         battery=_battery(session, year, car_id),
         supercharger=_supercharger(session, year, car_id),
         charge_points=_charge_points(session, year, car_id),

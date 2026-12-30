@@ -46,23 +46,14 @@ class YearMonth(BaseModel):
     wh_per_km: int | None
 
 
-class YearEffPoint(BaseModel):
-    """电耗散点的一个点: t=平均气温 (°C), w=该程平均电耗 (Wh/km),
-    m=月份 (1-12, 前端按季节着深浅)。"""
-
-    t: float
-    w: int
-    m: int
-
-
 class YearBattery(BaseModel):
     """电池健康 (3.18.0 续 7): 年内满电续航日采样曲线 + 起止与衰降。
     满电续航口径与电池健康页同源 (只采充到 100% 的过程)。"""
 
     points: list[list[Any]]      # [[YYYY-MM-DD, km], …] 抽稀到 ≤60 点
-    start_km: float             # 年初 (首个采样日)
-    end_km: float               # 年末 (最后采样日)
-    drop_pct: float             # 这一年衰减百分比 (正 = 衰降)
+    start_km: float              # 年初 (首个采样日)
+    end_km: float                # 年末 (最后采样日)
+    drop_pct: float              # 这一年衰减百分比 (正 = 衰降)
 
 
 class YearChargePoint(BaseModel):
@@ -103,7 +94,6 @@ class YearReview(BaseModel):
     places: list[YearPlace]
     months: list[YearMonth]
     charging: YearCharging
-    eff_points: list[YearEffPoint]
     battery: YearBattery | None
     supercharger: YearSuperStation | None
     charge_points: list[YearChargePoint]

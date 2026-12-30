@@ -34,14 +34,13 @@ def _seed_2026(db, owndb):
     db.commit()
     seed_drive(db, id=11, start_date=datetime(2026, 3, 1, 1, 0),
                end_date=datetime(2026, 3, 1, 2, 0), distance=42.5,
-               outside_temp_avg=18.5,
                start_rated_range_km=330.0, end_rated_range_km=287.5)
     seed_drive(db, id=12, start_date=datetime(2026, 7, 2, 1, 0),
                end_date=datetime(2026, 7, 2, 2, 30), distance=100.0,
-               outside_temp_avg=31.0, end_address_id=3)
+               end_address_id=3)
     seed_drive(db, id=13, start_date=datetime(2026, 7, 2, 12, 0),
                end_date=datetime(2026, 7, 2, 12, 20), distance=7.5,
-               outside_temp_avg=29.0)
+)
     seed_charging(db, start_date=datetime(2026, 6, 1, 10, 0), cost=30.0)
     seed_charging(db, id=2, start_date=datetime(2026, 8, 1, 10, 0), cost=None)
     # 超充采样 (brand=Tesla): 两个充电过程各一条 → 超充最爱 = 地址 1 ×2
@@ -83,9 +82,7 @@ def test_year_review_cards(db, owndb, auth):
     # 逐月: 3 月 42.5 (1 次) / 7 月 107.5 (2 次)
     assert [(m["month"], m["km"], m["trips"]) for m in r["months"]] == \
         [("2026-03", 42.5, 1), ("2026-07", 107.5, 2)]
-    # 散点: 三程都有气温, 但 12/13 没定标续航 → 只有行程 11 进点
-    assert [(p["t"], p["m"]) for p in r["eff_points"]] == [(18.5, 3)]
-    assert r["eff_points"][0]["w"] > 0
+    assert "eff_points" not in r        # 电耗四季卡 3.18.0 续 9 撤
     # 充电点位: 两次充电都在地址 1 (无坐标 → None)
     assert r["charge_points"] == [{"name": "华为立体车库", "lat": None,
                                    "lng": None, "sessions": 2, "kwh": 90.0}]
@@ -102,7 +99,7 @@ def test_year_review_empty_year(db, auth):
     assert r["empty"] is True
     assert r["summary"]["km"] == 0 and r["summary"]["trips"] == 0
     assert r["longest"] is None and r["months"] == []
-    assert r["places"] == [] and r["eff_points"] == []
+    assert r["places"] == []
     assert r["charge_points"] == []
     assert r["battery"] is None and r["supercharger"] is None
 

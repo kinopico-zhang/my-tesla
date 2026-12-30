@@ -92,9 +92,7 @@
 .yr-hbar-v { font-size: 12px; color: var(--ink-2); text-align: right;
              font-variant-numeric: tabular-nums; }
 
-/* 超充最爱 (3.18.0 续 8): 充电卡上的高亮行 + 地图钉标 */
-.yr-sc-fav { font-size: 14px; color: var(--green); font-weight: 600;
-             margin-top: 12px; }
+/* 超充最爱 (3.18.0 续 9 拆独立页): 地图钉标 */
 .yr-sc-pin { background: #1fa349; color: #fff; font-size: 11px;
              padding: 2px 7px; border-radius: 8px; white-space: nowrap; }
 
@@ -103,9 +101,8 @@
                stroke-linejoin: round; stroke-linecap: round; }
 .yr-bat-dot { fill: var(--bg); stroke: var(--green); stroke-width: 2; }
 
-/* 温度·电耗散点: 3px 点, 轴线退后, 刻度字 10px */
+/* 曲线卡公共 (电池健康): 轴线退后, 刻度字 10px */
 .yr-sc { width: 100%; height: auto; margin-top: 6px; overflow: visible; }
-.yr-sc-dots circle { fill: var(--blue); opacity: .5; }
 .yr-sc-axis { stroke: var(--hairline); stroke-width: 1; }
 .yr-sc-t { font-size: 10px; fill: var(--ink-3); }
 

@@ -7,7 +7,7 @@
 // 图表全自绘: 月柱 (点柱读数) / 同比逐月双柱 / 温度·电耗散点 / top5
 // 横条 / 引擎地图 —— 不进 echarts (一年开一次的卡)。
 /* global $, esc, getJSON, bindGestures, registerView, shellState, YR_YEARS,
-          mapLib, GRADIENT */
+          mapLib, RoadsGrid */
 "use strict";
 
 const YR_YEAR_PARAM = new URLSearchParams(location.search).get("year");
@@ -106,30 +106,6 @@ function yrEnergy(s, months) {
     ${hasKwh ? `<p class="yr-chart-cap">逐月电耗</p>${yrBarRow(months, m => m.kwh, "kWh", "kwh")}` : ""}`);
 }
 
-/* 温度·电耗散点: 每一程一点, 横轴平均气温, 纵轴该程 Wh/km (3.17.0
-   用户点名「横坐标是温度, 纵坐标是电耗」) */
-function yrEfficiency(pts) {
-  if (pts.length < 3) return "";
-  const w = 320, h = 150, pad = 26;
-  const ts = pts.map(p => p.t), ws = pts.map(p => p.w);
-  const tLo = Math.min(...ts) - 2, tHi = Math.max(...ts) + 2;
-  const wLo = Math.min(...ws) - 8, wHi = Math.max(...ws) + 8;
-  const X = t => pad + (t - tLo) / (tHi - tLo) * (w - 2 * pad);
-  const Y = v => pad + (1 - (v - wLo) / (wHi - wLo)) * (h - 2 * pad);
-  const dots = pts.map(p =>
-    `<circle cx="${X(p.t).toFixed(1)}" cy="${Y(p.w).toFixed(1)}" r="3"/>`).join("");
-  return yrCard(`<p class="yr-kicker">电耗的四季</p>
-    <svg class="yr-sc" viewBox="0 0 ${w} ${h}" role="img" aria-label="平均气温与平均电耗散点">
-      <line x1="${pad}" y1="${h - pad}" x2="${w - pad}" y2="${h - pad}" class="yr-sc-axis"/>
-      <text x="${pad}" y="${h - 8}" class="yr-sc-t">${Math.round(tLo)}°C</text>
-      <text x="${w - pad}" y="${h - 8}" text-anchor="end" class="yr-sc-t">${Math.round(tHi)}°C</text>
-      <text x="${pad - 4}" y="${Y(Math.min(...ws)) + 4}" text-anchor="end" class="yr-sc-t">${Math.min(...ws)}</text>
-      <text x="${pad - 4}" y="${Y(Math.max(...ws)) + 4}" text-anchor="end" class="yr-sc-t">${Math.max(...ws)}</text>
-      <g class="yr-sc-dots">${dots}</g>
-    </svg>
-    <p class="yr-note">${pts.length} 程有气温与电耗记录 · 冬冷电耗高, 夏热空调也耗, 两头翘中间低</p>`);
-}
-
 function yrBattery(b) {
   // 曲线: x = 采样序, y 放大到 [min,max±pad] (衰降幅度小, 0 基轴看不出)
   const w = 320, h = 150, pad = 26;
@@ -156,7 +132,7 @@ function yrBattery(b) {
       · 这一年衰减 ${b.drop_pct}%</p>`);
 }
 
-function yrCharging(c, cps, sc) {
+function yrCharging(c, cps) {
   const hasMap = cps.some(p => p.lat != null && p.lng != null);
   const costDiv = c.cost != null
     ? `<div><span class="yr-num sm">¥${yrInt(c.cost)}</span><span class="yr-unit">电费</span></div>` : "";
@@ -167,8 +143,15 @@ function yrCharging(c, cps, sc) {
       ${costDiv}
     </div>
     <p class="yr-note">平均每次 ${c.sessions ? Math.round(c.kwh_added / c.sessions) : "—"} kWh${c.cost != null ? ` · 电费按 ${c.cost_sessions} 笔有账单会话计` : ""}</p>
-    ${sc ? `<p class="yr-sc-fav">⚡ 超充最爱 · ${esc(sc.name)} · ${sc.sessions} 次</p>` : ""}
     ${hasMap ? '<div class="yr-amap" data-kind="charge"></div><p class="yr-chart-cap">常去的充电点 (圆越大次数越多)</p>' : ""}`);
+}
+
+function yrSuperStation(sc) {
+  const hasMap = sc.lat != null && sc.lng != null;
+  return yrCard(`<p class="yr-kicker">最爱的超充站</p>
+    <p class="yr-place">⚡ ${esc(sc.name)}</p>
+    <p class="yr-note">这一年去了 ${yrInt(sc.sessions)} 次</p>
+    ${hasMap ? '<div class="yr-amap" data-kind="super"></div>' : ""}`);
 }
 
 function yrFootprint(strokes, s) {
@@ -205,9 +188,8 @@ function yrRender() {
       () => r.months.length ? yrMonthsCard(r.months) : "",
       () => yrEnergy(s, r.months),
       () => r.battery ? yrBattery(r.battery) : "",
-      () => yrEfficiency(r.eff_points),
-      () => r.charging.sessions
-        ? yrCharging(r.charging, r.charge_points, r.supercharger) : "",
+      () => r.charging.sessions ? yrCharging(r.charging, r.charge_points) : "",
+      () => r.supercharger ? yrSuperStation(r.supercharger) : "",
       () => yrStrokes && yrStrokes.length ? yrFootprint(yrStrokes, s) : "",
       () => yrTailCard(s.year),
     ];
@@ -279,42 +261,67 @@ async function yrInitCardMap(holder) {
           strokeWeight: 1.5, strokeColor: "#3987e5", strokeOpacity: 0.9,
           fillColor: "#3987e5", fillOpacity: 0.35 + 0.5 * p[valKey] / maxV }));
         map.add(marks);
-        if (kind === "charge" && yrData.supercharger
-            && yrData.supercharger.lat != null) {
-          const sc = yrData.supercharger;
-          const g = mapLib.gcj([sc.lng, sc.lat]);
-          map.add(mapLib.circleMarker({
-            center: g, radius: 11, strokeWeight: 2.5,
-            strokeColor: "#1fa349", fillColor: "#1fa349", fillOpacity: 0.9 }));
-          map.add(mapLib.marker({
-            position: g,
-            content: `<span class="yr-sc-pin">${esc(sc.name.slice(0, 10))}</span>`,
-          }));
-          yrMaps.n_super = 2;
-        }
         map.setFitView(marks, false, [40, 40, 40, 40]);
         yrMaps[kind === "places" ? "n_places" : "n_charge"] = marks.length;
+      } else if (kind === "super" && yrData.supercharger) {
+        // 最爱超充站独立地图 (3.18.0 续 9: 单独一页): 单站绿圈 + 钉名,
+        // 视野直接锁站 (zoom 14), 不与充电点混排
+        const sc = yrData.supercharger;
+        map = mapLib.createMap(holder, { zoom: 14, center: [114.05, 22.55] });
+        const g = mapLib.gcj([sc.lng, sc.lat]);
+        map.add(mapLib.circleMarker({
+          center: g, radius: 13, strokeWeight: 3,
+          strokeColor: "#1fa349", fillColor: "#1fa349", fillOpacity: 0.9 }));
+        map.add(mapLib.marker({
+          position: g,
+          content: `<span class="yr-sc-pin">${esc(sc.name.slice(0, 12))}</span>`,
+        }));
+        map.setZoomAndCenter(14, g);
+        yrMaps.n_super = 2;
       } else if (kind === "footprint") {
-        // 热力图 (2026-12-30 用户点名: 用颜色标记常去/不常去) —— 充电地图
-        // 同款 HeatMap + 渐变: 每个轨迹点权重 1, 常走的路自然叠热
+        // 足迹地图同款渲染 (3.18.0 续 10, 用户点名「按照足迹地图的渲染
+        // 逻辑」): RoadsGrid 栅格计数 (每程路径格序列累加走过次数) → 对数
+        // 色阶。年度卡一屏是低倍口径, 走足迹页的低倍降级 —— 每程单条折线
+        // 按所过格子的最高次数档上色 (暗蓝→青→金→红), 常走的路红且 zIndex
+        // 压上层; 次数语义与足迹页完全同源。
         map = mapLib.createMap(holder, { zoom: 11, center: [114.05, 22.55] });
-        const heat = mapLib.heatMap(map, {
-          radius: 10, opacity: [0, .78], gradient: GRADIENT });
-        const flat = yrStrokes.flat();
-        heat.setDataSet({ data: flat.map(p => {
-          const g = mapLib.gcj(p);
-          return { lng: g[0], lat: g[1], count: 1 };
-        }) });
+        const stat = new Map();
+        const flats = yrStrokes.map(s => {
+          const flat = [];
+          s.forEach(p => { flat.push(p[0], p[1]); });
+          RoadsGrid.cellsForFlat(flat).forEach(
+            k => stat.set(k, (stat.get(k) || 0) + 1));
+          return flat;
+        });
+        const max = Math.max(...stat.values(), 1);
+        const lines = flats.map(flat => {
+          let hi = 0;
+          for (let i = 0; i < flat.length; i += 2) {
+            const c = stat.get(RoadsGrid.cellKey(flat[i], flat[i + 1])) || 0;
+            if (c > hi) hi = c;
+          }
+          // 低倍抽稀 (足迹页同思路): 每程 ≤40 点, 末点必留
+          const step = Math.max(1, Math.floor(flat.length / 80));
+          const path = [];
+          for (let i = 0; i < flat.length - 2; i += step * 2) {
+            path.push(mapLib.gcj([flat[i], flat[i + 1]]));
+          }
+          path.push(mapLib.gcj([flat[flat.length - 2], flat[flat.length - 1]]));
+          return mapLib.polyline({
+            path, strokeColor: RoadsGrid.stepColor(RoadsGrid.stepOf(hi, max)),
+            strokeOpacity: 0.55, strokeWeight: 3,
+            zIndex: 60 + RoadsGrid.stepOf(hi, max) });
+        });
+        map.add(lines);
         let west = Infinity, south = Infinity, east = -Infinity, north = -Infinity;
-        flat.forEach(([lng, lat]) => {
-          const g = mapLib.gcj([lng, lat]);
-          if (g[0] < west) west = g[0];
-          if (g[0] > east) east = g[0];
-          if (g[1] < south) south = g[1];
-          if (g[1] > north) north = g[1];
+        yrStrokes.flat().forEach(([lng, lat]) => {
+          if (lng < west) west = lng;
+          if (lng > east) east = lng;
+          if (lat < south) south = lat;
+          if (lat > north) north = lat;
         });
         map.setBounds(mapLib.bounds([west, south, east, north]));
-        yrMaps.n_footprint = flat.length;
+        yrMaps.n_footprint = lines.length;
       }
       if (map) yrMaps[kind] = { map };
     } catch (_e) {
