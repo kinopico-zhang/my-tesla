@@ -94,6 +94,7 @@ from .year_review_schemas import (
     YearMonth,
     YearPlace,
     YearReview,
+    YearSuperStation,
     YearSummary,
 )
 
@@ -122,7 +123,8 @@ __all__ = [
     "TripMonthlyStat",
     "TripRegions", "TripStatsSummary",
     "TripTollIn", "TripTrack", "TripsPage",
-    "YearChargePoint", "YearCharging", "YearEffPoint",
+    "YearBattery", "YearChargePoint", "YearCharging", "YearEffPoint",
     "YearLongest", "YearMonth", "YearPlace", "YearReview",
+    "YearSuperStation",
     "YearSummary",
 ]

@@ -1,6 +1,8 @@
 """年度回顾页的接口模型 (2026-12-29 新增; 2026-12-30 3.17.0 逐卡配图改版:
 月柱 / 双系列同比 / 温度·电耗散点 / 常去地点位 / 充电点位 / 最长一程
 路线线稿; 省钱与减排两张卡随用户点名退役, 费用口径一并退役)。"""
+from typing import Any
+
 from pydantic import BaseModel
 
 
@@ -57,7 +59,7 @@ class YearBattery(BaseModel):
     """电池健康 (3.18.0 续 7): 年内满电续航日采样曲线 + 起止与衰降。
     满电续航口径与电池健康页同源 (只采充到 100% 的过程)。"""
 
-    points: list[list]          # [[YYYY-MM-DD, km], …] 抽稀到 ≤60 点
+    points: list[list[Any]]      # [[YYYY-MM-DD, km], …] 抽稀到 ≤60 点
     start_km: float             # 年初 (首个采样日)
     end_km: float               # 年末 (最后采样日)
     drop_pct: float             # 这一年衰减百分比 (正 = 衰降)
@@ -83,6 +85,16 @@ class YearCharging(BaseModel):
     cost_sessions: int           # 带金额的会话数 (note 标注口径用)
 
 
+class YearSuperStation(BaseModel):
+    """最喜欢的特斯拉超充站 (3.18.0 续 8): Tesla 品牌快充会话数最多的
+    充电地点 (超充判定与充电记录同口径: 采样 fast_charger_brand = Tesla)。"""
+
+    name: str
+    sessions: int
+    lat: float | None
+    lng: float | None
+
+
 class YearReview(BaseModel):
     """年度回顾整卡组 (故事流一次拉全)。"""
 
@@ -93,5 +105,6 @@ class YearReview(BaseModel):
     charging: YearCharging
     eff_points: list[YearEffPoint]
     battery: YearBattery | None
+    supercharger: YearSuperStation | None
     charge_points: list[YearChargePoint]
     empty: bool                  # 该年行程与充电都为零 → 前端空态卡

@@ -5,12 +5,12 @@ year_review.py, 两半都从那边的本地年口径走。
 电耗 Wh/km —— 2026-12-30 用户点名「横坐标是温度, 纵坐标是电耗」)。"""
 from typing import Any, Final
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ..models import Address, ChargingProcess
+from ..models import Address, Charge, ChargingProcess
 from ..schemas import (YearBattery, YearChargePoint, YearCharging,
-                       YearEffPoint, YearReview, YearSummary)
+                       YearEffPoint, YearReview, YearSuperStation, YearSummary)
 from .charging import battery_health
 from .common import to_local, _year_bounds
 from .trips.trip_listing import _consumption, _eff_by_car
@@ -110,6 +110,34 @@ def _battery(session: Session, year: int,
                   if start_km else 0.0))
 
 
+def _supercharger(session: Session, year: int,
+                  car_id: int | None = None) -> YearSuperStation | None:
+    """最喜欢的特斯拉超充站 (3.18.0 续 8): 按地址数 Tesla 品牌快充的
+    会话数 (一址多枪算一次会话一口径), 没有超充会话 = None。"""
+    start, end = _year_bounds(year)
+    conds: list[Any] = [ChargingProcess.start_date >= start,
+                        ChargingProcess.start_date < end,
+                        ChargingProcess.address_id.is_not(None),
+                        Charge.fast_charger_brand == "Tesla"]
+    if car_id is not None:
+        conds.append(ChargingProcess.car_id == car_id)
+    stmt = (select(ChargingProcess.address_id,
+                   func.count(func.distinct(ChargingProcess.id)))
+            .join(Charge, Charge.charging_process_id == ChargingProcess.id)
+            .where(*conds)
+            .group_by(ChargingProcess.address_id)
+            .order_by(func.count(func.distinct(ChargingProcess.id)).desc())
+            .limit(1))
+    top = session.execute(stmt).first()
+    if top is None or top[0] is None:
+        return None
+    addr = session.get(Address, int(top[0]))
+    lat = float(addr.latitude) if addr is not None and addr.latitude is not None else None
+    lng = float(addr.longitude) if addr is not None and addr.longitude is not None else None
+    return YearSuperStation(name=_addr_label(addr), sessions=int(top[1]),
+                            lat=lat, lng=lng)
+
+
 def year_review(session: Session, own: Session, year: int,
                 car_id: int | None = None) -> YearReview:
     """年度回顾整卡组 (故事流一次拉全; 散点/点位/充电在这, 其余在
@@ -122,7 +150,8 @@ def year_review(session: Session, own: Session, year: int,
             summary=YearSummary(year=year, km=0.0, trips=0, driving_days=0,
                                 kwh=None, wh_per_km=None),
             longest=None, places=[], months=[], charging=charging,
-            eff_points=[], battery=None, charge_points=[], empty=True)
+            eff_points=[], battery=None, supercharger=None,
+            charge_points=[], empty=True)
     km = sum(float(d.distance) for d, _, _ in this if d.distance is not None)
     months = _months(session, this)
     return YearReview(
@@ -133,5 +162,6 @@ def year_review(session: Session, own: Session, year: int,
         charging=charging,
         eff_points=_eff_points(session, this),
         battery=_battery(session, year, car_id),
+        supercharger=_supercharger(session, year, car_id),
         charge_points=_charge_points(session, year, car_id),
         empty=False)

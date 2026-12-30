@@ -156,7 +156,7 @@ function yrBattery(b) {
       · 这一年衰减 ${b.drop_pct}%</p>`);
 }
 
-function yrCharging(c, cps) {
+function yrCharging(c, cps, sc) {
   const hasMap = cps.some(p => p.lat != null && p.lng != null);
   const costDiv = c.cost != null
     ? `<div><span class="yr-num sm">¥${yrInt(c.cost)}</span><span class="yr-unit">电费</span></div>` : "";
@@ -167,6 +167,7 @@ function yrCharging(c, cps) {
       ${costDiv}
     </div>
     <p class="yr-note">平均每次 ${c.sessions ? Math.round(c.kwh_added / c.sessions) : "—"} kWh${c.cost != null ? ` · 电费按 ${c.cost_sessions} 笔有账单会话计` : ""}</p>
+    ${sc ? `<p class="yr-sc-fav">⚡ 超充最爱 · ${esc(sc.name)} · ${sc.sessions} 次</p>` : ""}
     ${hasMap ? '<div class="yr-amap" data-kind="charge"></div><p class="yr-chart-cap">常去的充电点 (圆越大次数越多)</p>' : ""}`);
 }
 
@@ -205,7 +206,8 @@ function yrRender() {
       () => yrEnergy(s, r.months),
       () => r.battery ? yrBattery(r.battery) : "",
       () => yrEfficiency(r.eff_points),
-      () => r.charging.sessions ? yrCharging(r.charging, r.charge_points) : "",
+      () => r.charging.sessions
+        ? yrCharging(r.charging, r.charge_points, r.supercharger) : "",
       () => yrStrokes && yrStrokes.length ? yrFootprint(yrStrokes, s) : "",
       () => yrTailCard(s.year),
     ];
@@ -277,6 +279,19 @@ async function yrInitCardMap(holder) {
           strokeWeight: 1.5, strokeColor: "#3987e5", strokeOpacity: 0.9,
           fillColor: "#3987e5", fillOpacity: 0.35 + 0.5 * p[valKey] / maxV }));
         map.add(marks);
+        if (kind === "charge" && yrData.supercharger
+            && yrData.supercharger.lat != null) {
+          const sc = yrData.supercharger;
+          const g = mapLib.gcj([sc.lng, sc.lat]);
+          map.add(mapLib.circleMarker({
+            center: g, radius: 11, strokeWeight: 2.5,
+            strokeColor: "#1fa349", fillColor: "#1fa349", fillOpacity: 0.9 }));
+          map.add(mapLib.marker({
+            position: g,
+            content: `<span class="yr-sc-pin">${esc(sc.name.slice(0, 10))}</span>`,
+          }));
+          yrMaps.n_super = 2;
+        }
         map.setFitView(marks, false, [40, 40, 40, 40]);
         yrMaps[kind === "places" ? "n_places" : "n_charge"] = marks.length;
       } else if (kind === "footprint") {

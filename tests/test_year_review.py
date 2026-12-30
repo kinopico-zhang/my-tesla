@@ -44,6 +44,10 @@ def _seed_2026(db, owndb):
                outside_temp_avg=29.0)
     seed_charging(db, start_date=datetime(2026, 6, 1, 10, 0), cost=30.0)
     seed_charging(db, id=2, start_date=datetime(2026, 8, 1, 10, 0), cost=None)
+    # 超充采样 (brand=Tesla): 两个充电过程各一条 → 超充最爱 = 地址 1 ×2
+    from tests.seed_factories import seed_charge
+    seed_charge(db, 1, date=datetime(2026, 6, 1, 11, 0))
+    seed_charge(db, 2, date=datetime(2026, 8, 1, 11, 0))
     owndb.add(DriveRoad(
         drive_id=12, status="ok", v=3, n=10, km=100.0,
         pts=json.dumps([114.0, 22.5, 114.5, 22.6, 115.0, 22.7])))
@@ -68,6 +72,9 @@ def test_year_review_cards(db, owndb, auth):
     assert (lo["km"], lo["start"], lo["end"], lo["date"]) == \
         (100.0, "华为立体车库", "天玑公馆", "2026-07-02")
     assert lo["route"][0] == [114.0, 22.5] and lo["route"][-1] == [115.0, 22.7]
+    # 超充最爱: 种子默认 Charge 采样 brand=Tesla, 地址 1 两会话 → 最爱
+    assert r["supercharger"] == {"name": "华为立体车库", "sessions": 2,
+                                  "lat": None, "lng": None}
     # 常到访地点: 地址 2 (长安镇) ×2 居首, 带/不带坐标都如实
     assert r["places"][0] == {"name": "长安镇", "trips": 2,
                               "lat": None, "lng": None}
@@ -97,7 +104,7 @@ def test_year_review_empty_year(db, auth):
     assert r["longest"] is None and r["months"] == []
     assert r["places"] == [] and r["eff_points"] == []
     assert r["charge_points"] == []
-    assert r["battery"] is None          # 种子默认无满充采样
+    assert r["battery"] is None and r["supercharger"] is None
 
 
 def test_year_review_default_year(db, auth):
