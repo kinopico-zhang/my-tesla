@@ -119,7 +119,7 @@ def _super_stations(session: Session, year: int,
             continue
         addr = session.get(Address, int(aid))
         out.append(YearSuperStation(
-            name=_addr_label(addr), sessions=int(n),
+            name=_addr_label(addr, True), sessions=int(n),
             lat=float(addr.latitude) if addr is not None
             and addr.latitude is not None else None,
             lng=float(addr.longitude) if addr is not None

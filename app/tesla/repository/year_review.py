@@ -20,11 +20,21 @@ LONGEST_ROUTE_PER: Final = 400    # 最长一程路线线稿的点数上限
 TOP_PLACES: Final = 5             # 常到访地点条数
 
 
-def _addr_label(addr: Address | None) -> str:
-    """地址给年度卡看的形态: 短名优先, 没有走清洗链 (与行程列表兜底同款)。"""
+def _addr_label(addr: Address | None, with_city: bool = False) -> str:
+    """地址给年度卡看的形态: 短名优先, 没有走清洗链 (与行程列表兜底同款)。
+    with_city (3.18.0 续 25, 用户点名「每个站前面加上 xx市」): 站名前拼
+    城市前缀 (city 无「市」尾自动补), 没城市如实不加。"""
     if addr is None:
         return "未知位置"
-    return addr.name or _clean_addr(addr.display_name)
+    name = addr.name or _clean_addr(addr.display_name)
+    if not with_city:
+        return name
+    city = (addr.city or "").strip()
+    if not city:
+        return name
+    if not city.endswith("市"):
+        city += "市"
+    return f"{city}·{name}"
 
 
 def _by_year(session: Session,

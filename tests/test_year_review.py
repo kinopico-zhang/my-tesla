@@ -72,15 +72,15 @@ def test_year_review_cards(db, owndb, auth):
         (100.0, "华为立体车库", "天玑公馆", "2026-07-02")
     assert lo["route"][0] == [114.0, 22.5] and lo["route"][-1] == [115.0, 22.7]
     # 超充 Top 榜: 种子默认 Charge 采样 brand=Tesla, 地址 1 两会话
-    assert r["superchargers"] == [{"name": "华为立体车库", "sessions": 2,
+    assert r["superchargers"] == [{"name": "深圳市·华为立体车库", "sessions": 2,
                                    "lat": None, "lng": None}]
     # 充电刺客: 两笔有账单 (30 元 / 45 度 与 id2 无账单) → 0.67 元/kWh
     a = r["assassin"]
     assert (a["name"], a["price"], a["kwh"], a["cost"]) == \
-        ("华为立体车库", 0.67, 45.0, 30.0)
+        ("深圳市·华为立体车库", 0.67, 45.0, 30.0)
     assert a["date"] == "2026-06-01"
     # 贵站榜: 地址 1 唯一有账单站 (30 元 / 45 度 = 0.67 均价)
-    assert r["expensive_stations"] == [{"name": "华为立体车库", "price": 0.67,
+    assert r["expensive_stations"] == [{"name": "深圳市·华为立体车库", "price": 0.67,
                                         "kwh": 45.0, "cost": 30.0}]
     # 常到访地点: 地址 2 (长安镇) ×2 居首, 带/不带坐标都如实
     assert r["places"][0] == {"name": "长安镇", "trips": 2,

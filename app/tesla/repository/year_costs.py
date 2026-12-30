@@ -32,7 +32,7 @@ def _assassin(session: Session, year: int,
         return None
     addr = session.get(Address, int(row.address_id or 0))
     return YearAssassin(
-        name=_addr_label(addr),
+        name=_addr_label(addr, True),
         price=round(float(row.cost) / float(row.charge_energy_added), 2),
         kwh=round(float(row.charge_energy_added), 1),
         cost=round(float(row.cost), 2), date=fdate(row.start_date))
@@ -64,7 +64,7 @@ def _expensive_stations(session: Session, year: int,
             continue
         addr = session.get(Address, int(aid))
         out.append(YearExpStation(
-            name=_addr_label(addr),
+            name=_addr_label(addr, True),
             price=round(float(cost) / float(kwh), 2),
             kwh=round(float(kwh), 1), cost=round(float(cost), 2)))
     return out

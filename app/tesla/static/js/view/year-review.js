@@ -317,7 +317,7 @@ async function yrInitCardMap(holder) {
         // 档就被淡到 0.32): 默认档 (11~14) 只微调不淡化, 真缩小 (<11) 才
         // 淡化防糊, 贴近 (≥14) 全精度; 初始按全精度画, 落定只降一档不跳眼
         const tierOpts = z => (z < 11
-          ? { strokeWeight: 1.5, strokeOpacity: 0.32 }
+          ? { strokeWeight: 2, strokeOpacity: 0.45 }
           : z < 14 ? { strokeWeight: 2.2, strokeOpacity: 0.5 }
           : { strokeWeight: 3, strokeOpacity: 0.55 });
         const lines = flats.map(flat => {
@@ -342,15 +342,24 @@ async function yrInitCardMap(holder) {
           const o = tierOpts(map.getZoom());
           lines.forEach(l => l.setOptions(o));
         });
-        // 视野 (3.18.0 续 21: setBounds fit 全年含跨城外点 → 拉到 zoom 5,
-        // 「定格精度消失」的真根): 不 fit 全框 —— 落数据质心 + zoom 11 城市
-        // 级 (日常活动的密度区一屏在内), 外地长旅自己缩小去看
+        // 视野 (3.18.0 续 26, 用户点名「最后一帧应该是全览」): 起手落
+        // 质心 zoom 11 (开场城市精度), 随后动画拉出到全年包围框定格 —
+        // 开场看得清路, 收尾看得到全年版图, 中间是平滑镜头
         let sx = 0, sy = 0, n = 0;
+        let west = Infinity, south = Infinity, east = -Infinity, north = -Infinity;
         yrStrokes.forEach(s => s.forEach(([lng, lat]) => {
           sx += lng; sy += lat; n += 1;
+          if (lng < west) west = lng;
+          if (lng > east) east = lng;
+          if (lat < south) south = lat;
+          if (lat > north) north = lat;
         }));
-        map.setZoomAndCenter(11, n ? mapLib.gcj([sx / n, sy / n])
-                                   : [114.05, 22.55]);
+        if (n) {
+          map.setZoomAndCenter(11, mapLib.gcj([sx / n, sy / n]));
+          setTimeout(() => {
+            map.setBounds(mapLib.bounds([west, south, east, north]));
+          }, 600);
+        }
         yrMaps.n_footprint = lines.length;
       } else if (kind === "chstations" && yrData.charge_stations) {
         // 充电足迹 (3.18.0 续 22): 去过就点个点 — 均一小蓝点, 不分次数。
