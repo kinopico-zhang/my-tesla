@@ -209,16 +209,20 @@ def test_floor_css_loads_last(auth):
 
 
 def test_year_review_lifecycle(auth):
-    """年度回顾视图 (3.16.0): registerView 注册, review/tracks 两路取数,
-    深链年参在装载期读 (早于 boot 洗参), 首进才拉, 足迹 canvas 可见才画
-    (hidden 段 0×0 的老坑), 手势面与其他视图同款; 月柱点选读数。"""
+    """年度回顾视图 (3.16.0; 3.17.0 年份伪视图): registerView 注册 (本尊 +
+    抽屉年份叶行 yr-<年> 伪视图, 同段不同年 show 换年重拉), review/tracks
+    两路取数 (review 先出卡 tracks 后台补画), 深链年参在装载期读 (早于
+    boot 洗参), 首进才拉, canvas 可见才画 (yrDrawAll, hidden 段 0×0 老坑),
+    手势面与其他视图同款; 月柱点选读数。"""
     js = page_js(auth, SHELL)
     assert 'registerView("yearreview"' in js
+    assert 'registerView("yr-" + y' in js           # 抽屉年份叶行伪视图
+    assert "yrShow(y)" in js                        # 换年重拉
     assert "yrBooted" in js                         # 首次进视图才拉
     assert '"/tesla/yearreview/api/review?"' in js
     assert '"/tesla/yearreview/api/tracks?"' in js
     assert 'URLSearchParams(location.search).get("year")' in js   # 深链 ?year=
-    assert "yrMaybeDraw()" in js                    # canvas 首次可见才画
+    assert "yrDrawAll()" in js                      # canvas 视图可见才画
     assert 'bindGestures($("#yr-scroll"), { drawer: true, ptr: true, onRefresh: yrLoad })' in js
     assert '.closest(".yr-bar")' in js              # 月柱点选 (触屏无 hover)
     page = served_page(auth, SHELL)

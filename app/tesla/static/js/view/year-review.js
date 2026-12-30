@@ -1,11 +1,12 @@
-// view/year-review.js — 年度回顾 (3.16.0): Wrapped 式故事流「我的这一年」。
-// 一次一卡 (scroll-snap proximity 纵向推进); 卡组数据 (/yearreview/api/
-// review) 先行出卡, 足迹线稿 (/tracks, 服务端画「走过之路」几何) 后台
-// 补进 (装饰性卡, 慢就慢来、失败整卡缺席不红脸); ?year= 深链翻往年
-// (脚本装载期读参, 早于 boot 洗参); 空年份单张空态卡; 费用/省钱卡由
-// 服务端 show_cost 门槛把关; 月柱与效率曲线纯 CSS/SVG (一年一次的卡,
-// 不进 echarts 按需注入那套); 卡片入场走 IntersectionObserver 点亮。
-/* global $, esc, getJSON, bindGestures, registerView, shellState */
+// view/year-review.js — 年度回顾 (3.16.0 新增, 3.17.0 逐卡配图改版):
+// Wrapped 式故事流「我的这一年」。一次一卡 (scroll-snap mandatory +
+// stop:always —— 一次滑动翻一页, 3.17.0 用户点名「不要滑到一半退回来」);
+// 卡组数据 (/yearreview/api/review) 先行出卡, 足迹热力线稿 (/tracks)
+// 后台补画; 抽屉「年度回顾」一级组的年份叶行 = 伪视图 yr-<年> (同段
+// 不同年, 本文件注册), ?year= 深链翻往年 (装载期读参, 早于 boot 洗参);
+// 图表全自绘: 月柱 (点柱读数) / 同比逐月双柱 / 温度·电耗散点 / top5
+// 横条 / 路线·地点·充电位 canvas —— 不进 echarts (一年开一次的卡)。
+/* global $, esc, getJSON, bindGestures, registerView, shellState, YR_YEARS */
 "use strict";
 
 const YR_YEAR_PARAM = new URLSearchParams(location.search).get("year");
@@ -13,11 +14,12 @@ const YR_INT_RE = /^\d{4}$/;
 
 let yrBooted = false;    // 首进才拉
 let yrData = null;       // review 载荷 (渲染/点柱复用)
-let yrStrokes = null;    // 轨迹线稿
-let yrDrawn = false;     // canvas 画过没有 (hidden 段 0×0, 可见才画)
+let yrStrokes = null;    // 足迹热力线稿
+let yrDrawn = false;     // 足迹 canvas 画过没有 (视图可见才有宽)
 let yrIO = null;         // 卡片入场观察器 (重渲染时换新)
-// 深链年份: 装载期读 ?year= (boot 洗参前), 非四位数字不当数
-const yrYear = YR_INT_RE.test(YR_YEAR_PARAM || "") ? +YR_YEAR_PARAM : null;
+// 深链年份: 装载期读 ?year= (boot 洗参前), 非四位数字不当数;
+// 抽屉年份叶行走 yrShow() 现改
+let yrYear = YR_INT_RE.test(YR_YEAR_PARAM || "") ? +YR_YEAR_PARAM : null;
 
 const yrInt = v => Math.round(v).toLocaleString("zh-CN");
 
@@ -28,7 +30,7 @@ function yrParams() {
   return p.toString();
 }
 
-/* ---------------- 卡片 (一段一个builder, 缺数据的卡整张不渲染) ---------------- */
+/* ---------------- 卡片骨架 ---------------- */
 function yrCard(inner, cls) {
   return `<section class="yr-card${cls ? " " + cls : ""}">${inner}</section>`;
 }
@@ -36,22 +38,41 @@ function yrCard(inner, cls) {
 function yrCover(s) {
   return yrCard(`<p class="yr-kicker">我的 ${esc(s.year)}</p>
     <div class="yr-hero"><span class="yr-num">${yrInt(s.km)}</span><span class="yr-unit">km</span></div>
-    <p class="yr-note">这一年, 车辙加起来有这么长</p>`, "yr-cover");
+    <p class="yr-note">月均 ${yrInt(s.km / 12)} km · 平均每天 ${yrInt(s.km / 365)} km
+      · 这一年, 车辙加起来有这么长</p>`, "yr-cover");
 }
 
-function yrKm(s) {
-  const monthly = s.km / 12;
-  return yrCard(`<p class="yr-kicker">总里程</p>
-    <div class="yr-hero sm"><span class="yr-num">${yrInt(s.km)}</span><span class="yr-unit">km</span></div>
-    <p class="yr-note">月均 ${yrInt(monthly)} km · 平均每天 ${yrInt(s.km / 365)} km</p>`);
+/* 月柱: 12 槽, 有月出柱, 值点选读数 (触屏无 hover, 点柱即读数) */
+function yrBarRow(months, get, unit, id) {
+  const bym = new Map(months.map(m => [m.month.slice(5), m]));
+  const vals = months.map(get).filter(v => v != null);
+  const max = Math.max(...vals, 1);
+  let bestMm = null, bestV = -1;
+  months.forEach(m => { const v = get(m); if (v != null && v > bestV) { bestV = v; bestMm = m.month.slice(5); } });
+  let html = "";
+  for (let i = 1; i <= 12; i++) {
+    const mm = String(i).padStart(2, "0");
+    const m = bym.get(mm);
+    const v = m ? get(m) : null;
+    const h = v ? Math.max(6, Math.round(v / max * 100)) : 0;
+    html += `<button type="button" class="yr-bar${m ? "" : " gap"}${mm === bestMm ? " on" : ""}" data-mm="${mm}"
+      data-chart="${id}"${v ? "" : " disabled"} aria-label="${i} 月">
+      <i${v ? ` style="--h:${h}"` : ""}></i><span>${i}</span></button>`;
+  }
+  const bm = bym.get(bestMm);
+  const lb = bm ? `${bm.month.replace("-", " 年 ")} 月 · ${yrInt(bestV)} ${unit}` : "—";
+  return `<div class="yr-bars">${html}</div>
+    <p class="yr-bars-lb" id="yr-lb-${id}">${lb}</p>`;
 }
 
-function yrIntensity(s) {
+function yrIntensity(s, months) {
   return yrCard(`<p class="yr-kicker">出行强度</p>
     <div class="yr-duo">
       <div><span class="yr-num sm">${yrInt(s.trips)}</span><span class="yr-unit">次行程</span></div>
       <div><span class="yr-num sm">${yrInt(s.driving_days)}</span><span class="yr-unit">天在开车</span></div>
     </div>
+    <p class="yr-chart-cap">逐月行程次数</p>
+    ${yrBarRow(months, m => m.trips, "次", "trips")}
     <p class="yr-note">一年 ${yrInt(365 - s.driving_days)} 天, 车在歇着</p>`);
 }
 
@@ -59,116 +80,106 @@ function yrLongest(l) {
   return yrCard(`<p class="yr-kicker">最长一程</p>
     <div class="yr-hero sm"><span class="yr-num">${yrInt(l.km)}</span><span class="yr-unit">km</span></div>
     <p class="yr-route">${esc(l.start)} → ${esc(l.end)}</p>
-    <p class="yr-note">${esc(l.date)}</p>`);
+    <p class="yr-note">${esc(l.date)}</p>
+    ${l.route.length >= 2 ? '<canvas id="yr-route" class="yr-map" data-pts="route"></canvas>' : ""}`);
 }
 
-function yrTop(t) {
+function yrPlaces(ps) {
+  const max = Math.max(...ps.map(p => p.trips), 1);
+  const hasMap = ps.some(p => p.lat != null && p.lng != null);
   return yrCard(`<p class="yr-kicker">去得最多的地方</p>
-    <p class="yr-place">${esc(t.name)}</p>
-    <p class="yr-note">这一年到了 ${yrInt(t.trips)} 回</p>`);
+    <div class="yr-hbars">${ps.map((p, i) => `
+      <div class="yr-hbar"><span class="yr-hbar-n">${i + 1}</span>
+        <span class="yr-hbar-name">${esc(p.name)}</span>
+        <i style="--w:${Math.max(8, Math.round(p.trips / max * 100))}"></i>
+        <span class="yr-hbar-v">${yrInt(p.trips)} 回</span></div>`).join("")}
+    </div>
+    ${hasMap ? '<canvas id="yr-places" class="yr-map" data-pts="places"></canvas>' : ""}`);
 }
 
-function yrMonths(ms) {
-  const bym = new Map(ms.map(m => [m.month.slice(5), m]));
-  const max = Math.max(...ms.map(m => m.km), 1);
-  const activeMm = ms.reduce((a, b) => (b.km > a.km ? b : a)).month.slice(5);
-  let bars = "";
-  for (let i = 1; i <= 12; i++) {
-    const mm = String(i).padStart(2, "0");
-    const m = bym.get(mm);
-    const h = m ? Math.max(6, Math.round(m.km / max * 100)) : 0;
-    bars += `<button type="button" class="yr-bar${m ? "" : " gap"}${m && mm === activeMm ? " on" : ""}" data-mm="${mm}"
-      ${m ? "" : "disabled"} aria-label="${i} 月">
-      <i${m ? ` style="--h:${h}"` : ""}></i><span>${i}</span></button>`;
-  }
-  const active = bym.get(activeMm);
+function yrMonthsCard(ms) {
   return yrCard(`<p class="yr-kicker">最活跃的月份</p>
-    <div class="yr-bars">${bars}</div>
-    <p class="yr-bars-lb" id="yr-bar-lb">${active.month.replace("-", " 年 ")} 月 · ${yrInt(active.km)} km</p>`);
+    <p class="yr-chart-cap">次数最多</p>
+    ${yrBarRow(ms, m => m.trips, "次", "mt")}
+    <p class="yr-chart-cap">里程最多</p>
+    ${yrBarRow(ms, m => m.km, "km", "mk")}`);
 }
 
 function yrCompare(c) {
-  const max = Math.max(c.km, c.km_prev, 1);
+  const a = c.months || yrData.months;
+  const bym = new Map(a.map(m => [m.month.slice(5), m]));
+  const bpm = new Map(c.prev_months.map(m => [m.month.slice(5), m]));
+  const max = Math.max(...a.map(m => m.km), ...c.prev_months.map(m => m.km), 1);
+  let cols = "";
+  for (let i = 1; i <= 12; i++) {
+    const mm = String(i).padStart(2, "0");
+    const t = bym.get(mm), p = bpm.get(mm);
+    const th = t ? Math.max(4, Math.round(t.km / max * 100)) : 0;
+    const ph = p ? Math.max(4, Math.round(p.km / max * 100)) : 0;
+    cols += `<div class="yr-dg"><div class="col">`
+      + (th ? `<i class="a" style="--h:${th}"></i>` : `<i class="stub"></i>`)
+      + (ph ? `<i class="b" style="--h:${ph}"></i>` : `<i class="stub"></i>`)
+      + `</div><span>${i}</span></div>`;
+  }
   const delta = c.km_prev > 0
     ? `比上一年${c.km >= c.km_prev ? "多" : "少"} ${yrInt(Math.abs(c.km - c.km_prev))} km`
     : "上一年没有行程";
   return yrCard(`<p class="yr-kicker">这一年 vs 上一年</p>
-    <div class="yr-cmp">
-      <div class="yr-cmp-row"><span class="yr-cmp-y">${esc(c.trips)} 次</span>
-        <i style="--w:${Math.round(c.km / max * 100)}"></i>
-        <span class="yr-cmp-k">${yrInt(c.km)} km</span></div>
-      <div class="yr-cmp-row prev"><span class="yr-cmp-y">${esc(c.trips_prev)} 次</span>
-        <i style="--w:${Math.round(c.km_prev / max * 100)}"></i>
-        <span class="yr-cmp-k">${yrInt(c.km_prev)} km</span></div>
-    </div>
+    <div class="yr-legend"><i class="a"></i>${esc(c.trips)} 次 · ${yrInt(c.km)} km
+      <i class="b"></i>${esc(c.trips_prev)} 次 · ${yrInt(c.km_prev)} km</div>
+    <div class="yr-dual">${cols}</div>
     <p class="yr-note">${delta}${c.partial && c.prev_from
       ? `<span class="yr-flag">※ 上一年数据自 ${esc(c.prev_from.replace(/-/g, "/"))} 起, 全年直比偏小</span>` : ""}</p>`);
 }
 
-function yrEnergy(s) {
+function yrEnergy(s, months) {
+  const hasKwh = months.some(m => m.kwh != null);
   return yrCard(`<p class="yr-kicker">一年能耗</p>
     <div class="yr-hero sm"><span class="yr-num">${s.kwh == null ? "—" : yrInt(s.kwh)}</span><span class="yr-unit">kWh</span></div>
     <p class="yr-note">${s.wh_per_km == null ? "电量口径未定标, 只报次数不报电耗"
-      : `年均 ${s.wh_per_km} Wh/km`}</p>`);
+      : `年均 ${s.wh_per_km} Wh/km`}</p>
+    ${hasKwh ? `<p class="yr-chart-cap">逐月电耗</p>${yrBarRow(months, m => m.kwh, "kWh", "kwh")}` : ""}`);
 }
 
-function yrEfficiency(ms) {
-  const pts = ms.filter(m => m.wh_per_km != null);
-  if (pts.length < 2) return "";           // 点不够画线, 整卡不渲染
-  const w = 300, h = 110, pad = 10;
-  const vals = pts.map(p => p.wh_per_km);
-  const lo = Math.min(...vals), hi = Math.max(...vals);
-  const span = (hi - lo) || 1;
-  const xy = pts.map((p, i) => [
-    pad + i * (w - 2 * pad) / (pts.length - 1),
-    pad + (1 - (p.wh_per_km - lo) / span) * (h - 2 * pad)]);
-  const line = xy.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
-  let top = 0;                             // 极值点直标 (选择性, 不点点都标)
-  vals.forEach((v, i) => { if (v > vals[top]) top = i; });
-  const dots = xy.map(([x, y]) =>
-    `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.5"/>`).join("");
+/* 温度·电耗散点: 每一程一点, 横轴平均气温, 纵轴该程 Wh/km (3.17.0
+   用户点名「横坐标是温度, 纵坐标是电耗」) */
+function yrEfficiency(pts) {
+  if (pts.length < 3) return "";
+  const w = 320, h = 150, pad = 26;
+  const ts = pts.map(p => p.t), ws = pts.map(p => p.w);
+  const tLo = Math.min(...ts) - 2, tHi = Math.max(...ts) + 2;
+  const wLo = Math.min(...ws) - 8, wHi = Math.max(...ws) + 8;
+  const X = t => pad + (t - tLo) / (tHi - tLo) * (w - 2 * pad);
+  const Y = v => pad + (1 - (v - wLo) / (wHi - wLo)) * (h - 2 * pad);
+  const dots = pts.map(p =>
+    `<circle cx="${X(p.t).toFixed(1)}" cy="${Y(p.w).toFixed(1)}" r="3"/>`).join("");
   return yrCard(`<p class="yr-kicker">电耗的四季</p>
-    <svg class="yr-eff" viewBox="0 0 ${w} ${h}" role="img" aria-label="逐月平均电耗曲线">
-      <line x1="${pad}" y1="${h - pad}" x2="${w - pad}" y2="${h - pad}" class="yr-eff-axis"/>
-      <polyline points="${line}"/><g class="yr-eff-dots">${dots}</g>
-      <text x="${xy[top][0].toFixed(1)}" y="${(xy[top][1] - 8).toFixed(1)}" text-anchor="middle" class="yr-eff-lb">${vals[top]} Wh/km</text>
+    <svg class="yr-sc" viewBox="0 0 ${w} ${h}" role="img" aria-label="平均气温与平均电耗散点">
+      <line x1="${pad}" y1="${h - pad}" x2="${w - pad}" y2="${h - pad}" class="yr-sc-axis"/>
+      <text x="${pad}" y="${h - 8}" class="yr-sc-t">${Math.round(tLo)}°C</text>
+      <text x="${w - pad}" y="${h - 8}" text-anchor="end" class="yr-sc-t">${Math.round(tHi)}°C</text>
+      <text x="${pad - 4}" y="${Y(Math.min(...ws)) + 4}" text-anchor="end" class="yr-sc-t">${Math.min(...ws)}</text>
+      <text x="${pad - 4}" y="${Y(Math.max(...ws)) + 4}" text-anchor="end" class="yr-sc-t">${Math.max(...ws)}</text>
+      <g class="yr-sc-dots">${dots}</g>
     </svg>
-    <p class="yr-note">${pts.length} 个月有电耗记录 · 冬夏温差如实呈现</p>`);
+    <p class="yr-note">${pts.length} 程有气温与电耗记录 · 冬冷电耗高, 夏热空调也耗, 两头翘中间低</p>`);
 }
 
-function yrCharging(c) {
+function yrCharging(c, cps) {
+  const hasMap = cps.some(p => p.lat != null && p.lng != null);
   return yrCard(`<p class="yr-kicker">充电</p>
     <div class="yr-duo">
       <div><span class="yr-num sm">${yrInt(c.sessions)}</span><span class="yr-unit">次</span></div>
       <div><span class="yr-num sm">${yrInt(c.kwh_added)}</span><span class="yr-unit">kWh</span></div>
     </div>
-    <p class="yr-note">平均每次 ${c.sessions ? Math.round(c.kwh_added / c.sessions) : "—"} kWh</p>`);
-}
-
-function yrMoney(sv, c) {
-  if (!c.show_cost) return "";             // 费用门槛没过: 整卡不渲染 (用户口径)
-  return yrCard(`<p class="yr-kicker">省下的</p>
-    <div class="yr-hero sm"><span class="yr-num">¥${yrInt(sv.saved)}</span></div>
-    <p class="yr-note">电费 ¥${yrInt(c.cost)} (按 ${c.cost_sessions} 笔有账单会话)
-      · 同里程油车约 ¥${yrInt(sv.fuel_cost)}</p>`);
-}
-
-function yrCo2(sv) {
-  return yrCard(`<p class="yr-kicker">少排的</p>
-    <div class="yr-hero sm"><span class="yr-num">${yrInt(sv.co2_kg / 1000)}</span><span class="yr-unit">吨 CO2</span></div>
-    <p class="yr-note">约合 ${yrInt(sv.co2_kg / 20)} 棵树忙一年的固碳量</p>`);
+    <p class="yr-note">平均每次 ${c.sessions ? Math.round(c.kwh_added / c.sessions) : "—"} kWh</p>
+    ${hasMap ? '<canvas id="yr-chmap" class="yr-map" data-pts="charge"></canvas><p class="yr-chart-cap">常去的充电点 (圆越大次数越多)</p>' : ""}`);
 }
 
 function yrFootprint(strokes, s) {
   return yrCard(`<p class="yr-kicker">这一年的足迹</p>
-    <canvas id="yr-canvas" class="yr-canvas" aria-label="全年轨迹线稿"></canvas>
-    <p class="yr-note">${yrInt(strokes.length)} 段车辙 · ${yrInt(s.km)} km</p>`);
-}
-
-function yrEmpty(year) {
-  return yrCard(`<p class="yr-kicker">我的 ${esc(year)}</p>
-    <p class="yr-place">这一年还没有行程和充电</p>
-    <p class="yr-note">数据从下一段旅程开始</p>`, "yr-empty");
+    <canvas id="yr-canvas" class="yr-map yr-fp" aria-label="全年轨迹热力线稿"></canvas>
+    <p class="yr-note">${yrInt(strokes.length)} 段车辙 · ${yrInt(s.km)} km · 常走的路更亮</p>`);
 }
 
 function yrTailCard(year) {
@@ -177,85 +188,174 @@ function yrTailCard(year) {
     <p class="yr-note">${esc(year + 1)} 年见</p>`, "yr-tail");
 }
 
-/* ---------------- 渲染与交互 ---------------- */
+function yrEmpty(year) {
+  return yrCard(`<p class="yr-kicker">我的 ${esc(year)}</p>
+    <p class="yr-place">这一年还没有行程和充电</p>
+    <p class="yr-note">数据从下一段旅程开始</p>`, "yr-empty");
+}
+
+/* ---------------- 渲染与画布 ---------------- */
 function yrRender() {
   const r = yrData;
-  $("#yr-title").textContent = `我的 ${r.summary.year}`;
   const s = r.summary;
-  const parts = [
-    r.empty ? yrEmpty(s.year) : [
-      yrCover(s),
-      yrKm(s),
-      yrIntensity(s),
-      r.longest ? yrLongest(r.longest) : "",
-      r.top_place ? yrTop(r.top_place) : "",
-      r.months.length ? yrMonths(r.months) : "",
-      r.compare ? yrCompare(r.compare) : "",
-      yrEnergy(s),
-      yrEfficiency(r.months),
-      r.charging.sessions ? yrCharging(r.charging) : "",
-      r.savings && r.savings.saved != null ? yrMoney(r.savings, r.charging) : "",
-      r.savings ? yrCo2(r.savings) : "",
-      yrStrokes && yrStrokes.length ? yrFootprint(yrStrokes, s) : "",
-      yrTailCard(s.year),
-    ].join(""),
-  ].join("");
+  $("#yr-title").textContent = `我的 ${s.year}`;
+  let parts = "";
+  if (r.empty) {
+    parts = yrEmpty(s.year);
+  } else {
+    const cardFns = [
+      () => yrCover(s),
+      () => yrIntensity(s, r.months),
+      () => r.longest ? yrLongest(r.longest) : "",
+      () => r.places.length ? yrPlaces(r.places) : "",
+      () => r.months.length ? yrMonthsCard(r.months) : "",
+      () => r.compare ? yrCompare(r.compare) : "",
+      () => yrEnergy(s, r.months),
+      () => yrEfficiency(r.eff_points),
+      () => r.charging.sessions ? yrCharging(r.charging, r.charge_points) : "",
+      () => yrStrokes && yrStrokes.length ? yrFootprint(yrStrokes, s) : "",
+      () => yrTailCard(s.year),
+    ];
+    parts = cardFns.map(f => f()).join("");
+  }
   const flow = $("#yr-flow");
   flow.innerHTML = parts;
-  // 进度点: 有几张卡点几个
   const cards = [...flow.querySelectorAll(".yr-card")];
   $("#yr-dots").innerHTML = cards.map((_, i) => `<i data-i="${i}"></i>`).join("");
-  // 入场: 进视野才亮 (阈值 0.4, 与列表 rise 同节奏感)
   if (yrIO) yrIO.disconnect();
   yrIO = new IntersectionObserver(es => {
     es.forEach(x => { if (x.isIntersecting) x.target.classList.add("on"); });
   }, { root: $("#yr-scroll"), threshold: 0.4 });
   cards.forEach(c => yrIO.observe(c));
   yrDrawn = false;
-  yrMaybeDraw();
+  yrDrawAll();
 }
 
-/* 足迹线稿: 纯 canvas (无瓦片无引擎), 经纬度按包围盒等比投影 —— 形状对
-   数据真, 基准面不声明 (不叠底图)。view 可见才画 (hidden 段 0×0)。 */
-function yrMaybeDraw() {
-  const cv = $("#yr-canvas");
-  if (!cv || yrDrawn || !yrStrokes || !cv.clientWidth) return;
-  const dpr = window.devicePixelRatio || 1;
-  const w = cv.clientWidth, h = Math.round(w * 0.72);
-  cv.width = w * dpr;
-  cv.height = h * dpr;
-  const ctx = cv.getContext("2d");
-  ctx.scale(dpr, dpr);
+/* canvas 投影: 经纬度包围盒等比贴合 (形状真, 不声明基准面) */
+function yrProject(pts, w, h, pad) {
   let west = Infinity, south = Infinity, east = -Infinity, north = -Infinity;
-  yrStrokes.flat().forEach(([lng, lat]) => {
+  pts.forEach(([lng, lat]) => {
     if (lng < west) west = lng;
     if (lng > east) east = lng;
     if (lat < south) south = lat;
     if (lat > north) north = lat;
   });
-  const pad = 14;
   const sx = (east - west) || 1, sy = (north - south) || 1;
-  const kx = (w - 2 * pad) / sx, ky = (h - 2 * pad) / sy;
-  const k = Math.min(kx, ky);                       // 等比, 不拉扁
+  const k = Math.min((w - 2 * pad) / sx, (h - 2 * pad) / sy);
   const ox = pad + ((w - 2 * pad) - sx * k) / 2;
   const oy = pad + ((h - 2 * pad) - sy * k) / 2;
-  ctx.lineWidth = 1.5;
+  return ([lng, lat]) => [ox + (lng - west) * k, oy + (north - lat) * k];
+}
+
+function yrCtx(cv) {
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth, h = Math.round(w * 0.7);
+  if (!w) return null;
+  cv.width = w * dpr;
+  cv.height = h * dpr;
+  const ctx = cv.getContext("2d");
+  ctx.scale(dpr, dpr);
+  return [ctx, w, h];
+}
+
+/* 最长一程路线: 单笔路网折线 + 起终点圆点 */
+function yrDrawRoute() {
+  const cv = $("#yr-route");
+  if (!cv || !yrData || !yrData.longest) return;
+  const setup = yrCtx(cv);
+  if (!setup) return;
+  const [ctx, w, h] = setup;
+  const P = yrProject(yrData.longest.route, w, h, 16);
+  const color = getComputedStyle(cv).color;
+  ctx.lineWidth = 2.5;
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
-  ctx.strokeStyle = getComputedStyle(cv).color;
+  ctx.strokeStyle = color;
+  ctx.beginPath();
+  yrData.longest.route.forEach(([lng, lat], i) => {
+    const [x, y] = P([lng, lat]);
+    if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+  });
+  ctx.stroke();
+  const [x0, y0] = P(yrData.longest.route[0]);
+  const [x1, y1] = P(yrData.longest.route[yrData.longest.route.length - 1]);
+  ctx.fillStyle = color;
+  [[x0, y0], [x1, y1]].forEach(([x, y]) => {
+    ctx.beginPath();
+    ctx.arc(x, y, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  });
+}
+
+/* 地点位图 (常去地点 / 充电点): 圆径 ∝ sqrt(量), 首名直标 */
+function yrDrawDots(cvId, points, valKey, fmt) {
+  const cv = $(cvId);
+  if (!cv) return;
+  const setup = yrCtx(cv);
+  if (!setup) return;
+  const [ctx, w, h] = setup;
+  const pts = points.filter(p => p.lat != null && p.lng != null)
+    .map(p => [p.lng, p.lat]);
+  const P = yrProject(pts, w, h, 22);
+  const color = getComputedStyle(cv).color;
+  const maxV = Math.max(...points.map(p => p[valKey]), 1);
+  points.filter(p => p.lat != null && p.lng != null).forEach(p => {
+    const [x, y] = P([p.lng, p.lat]);
+    const r = 3 + Math.sqrt(p[valKey] / maxV) * 12;
+    ctx.globalAlpha = 0.45 + 0.55 * p[valKey] / maxV;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+  const top = points[0];
+  const [x, y] = P([top.lng, top.lat]);
+  ctx.font = "11px -apple-system, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillStyle = color;
+  ctx.fillText(top.name.slice(0, 12), x, y - 16);
+  ctx.fillText(fmt(top), x, y + 24);
+}
+
+/* 足迹热力线稿: 叠加发光 (常走的路重叠更亮 —— 哪里常去一眼看出) */
+function yrDrawFootprint() {
+  const cv = $("#yr-canvas");
+  if (!cv || yrDrawn || !yrStrokes) return;
+  const setup = yrCtx(cv);
+  if (!setup) return;
+  const [ctx, w, h] = setup;
+  const P = yrProject(yrStrokes.flat(), w, h, 12);
+  const rgb = getComputedStyle(cv).color;
+  ctx.lineWidth = 1.2;
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.globalCompositeOperation = "lighter";
+  ctx.strokeStyle = rgb;
+  ctx.globalAlpha = 0.22;
   yrStrokes.forEach(stroke => {
     ctx.beginPath();
     stroke.forEach(([lng, lat], i) => {
-      const x = ox + (lng - west) * k;
-      const y = oy + (north - lat) * k;             // 纬度北大, y 翻转
+      const [x, y] = P([lng, lat]);
       if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
     });
     ctx.stroke();
   });
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = "source-over";
   yrDrawn = true;
 }
 
-/* 进度点跟滚 (rAF 节流): 当前卡 = 最先探出滚动口顶缘的卡 */
+function yrDrawAll() {
+  yrDrawRoute();
+  yrDrawDots("#yr-places", yrData && yrData.places || [], "trips",
+    p => `${p.trips} 回`);
+  yrDrawDots("#yr-chmap", yrData && yrData.charge_points || [], "sessions",
+    p => `${p.sessions} 次`);
+  yrDrawFootprint();
+}
+
+/* ---------------- 滚动与点选 ---------------- */
 let yrDotTick = false;
 function yrSyncDots() {
   if (yrDotTick) return;
@@ -272,15 +372,22 @@ function yrSyncDots() {
   });
 }
 
-/* 月柱点选: 点谁亮谁, 标签跟着报数 (触屏没有 hover, 点选即读数) */
 $("#yr-flow").addEventListener("click", e => {
   const bar = e.target instanceof Element ? e.target.closest(".yr-bar") : null;
-  if (!bar || !yrData) return;
+  if (!bar || !yrData || bar.disabled) return;
+  const get = bar.dataset.chart === "mt" ? m => m.trips
+    : bar.dataset.chart === "mk" ? m => m.km
+    : bar.dataset.chart === "kwh" ? m => m.kwh : m => m.trips;
+  const unit = bar.dataset.chart === "mk" ? "km"
+    : bar.dataset.chart === "kwh" ? "kWh" : "次";
   const m = yrData.months.find(x => x.month.endsWith(bar.dataset.mm));
   if (!m) return;
-  $("#yr-bar-lb").textContent =
-    `${m.month.replace("-", " 年 ")} 月 · ${yrInt(m.km)} km`;
-  bar.parentElement.querySelectorAll(".yr-bar.on").forEach(b => b.classList.remove("on"));
+  const v = get(m);
+  if (v == null) return;
+  const lb = $(`#yr-lb-${bar.dataset.chart}`);
+  if (lb) lb.textContent = `${m.month.replace("-", " 年 ")} 月 · ${yrInt(v)} ${unit}`;
+  const row = bar.parentElement;
+  row.querySelectorAll(".yr-bar.on").forEach(b => b.classList.remove("on"));
   bar.classList.add("on");
 });
 
@@ -292,7 +399,7 @@ async function yrLoad() {
   $("#yr-error").hidden = true;
   try {
     yrData = await getJSON("/tesla/yearreview/api/review?" + yrParams());
-    yrRender();                    // 卡组先上, 不等轨迹
+    yrRender();
     yrSyncDots();
   } catch (err) {
     $("#yr-error-text").textContent = `加载失败: ${err.message}`;
@@ -301,7 +408,6 @@ async function yrLoad() {
   } finally {
     $("#yr-loading").hidden = true;
   }
-  // 轨迹线稿后台补画 (装饰性卡): 慢就慢慢来, 失败就整卡不出现, 不红脸
   try {
     yrStrokes = await getJSON("/tesla/yearreview/api/tracks?" + yrParams());
     yrRender();
@@ -309,13 +415,27 @@ async function yrLoad() {
   } catch (_e) { /* 足迹卡缺席可接受 */ }
 }
 
+function yrShow(year) {
+  const changed = yrYear !== year;
+  yrYear = year;
+  if (!yrBooted || changed) { yrBooted = true; yrLoad(); }
+  else yrDrawAll();
+}
+
 bindGestures($("#yr-scroll"), { drawer: true, ptr: true, onRefresh: yrLoad });
 registerView("yearreview", {
   title: `我的 ${yrYear != null ? yrYear : new Date().getFullYear()}`,
   el: $("#view-yearreview"),
-  show: () => {
-    if (!yrBooted) { yrBooted = true; yrLoad(); }
-    else yrMaybeDraw();               // 数据早到, 首次可见才画 canvas
-  },
+  show: () => { if (!yrBooted) { yrBooted = true; yrLoad(); } else yrDrawAll(); },
   refresh: yrLoad,
+});
+/* 抽屉「年度回顾」组的年份叶行 = 伪视图: 同一段落, show 换年重拉
+   (navigate 的同 el 过渡天然成立), lastView 恢复也按年恢复 */
+YR_YEARS.forEach(y => {
+  registerView("yr-" + y, {
+    title: `我的 ${y}`,
+    el: $("#view-yearreview"),
+    show: () => yrShow(y),
+    refresh: yrLoad,
+  });
 });

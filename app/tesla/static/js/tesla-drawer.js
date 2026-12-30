@@ -22,11 +22,15 @@
 /* global $, layerMotion, VIEWS, navigate, closeFbPop, bindSheetSettle,
           GESTURE_SLOP, getJSON */
 /* exported openDrawer, closeDrawer, drawerDragMove, drawerDragEnd,
+            YR_YEARS,
             drawerEdgeX, syncDrawerNav, bootDrawer, setMapGate, mapGateOpen,
             DRAWER_EDGE */
 
-/* ---------- 导航分组 (顺序按用户原话: 状态/行程/充电/设置) ----------
+/* ---------- 导航分组 (顺序按用户原话: 状态/行程/充电/设置; 2026-12-30
+   年度回顾升一级组 3.17.0, 插在充电与设置之间) ----------
    ic = 分组行图标; 单页组 (状态) 不需要 —— 直接渲染成叶行 */
+const YR_YEARS = [];   // 年度回顾组的年份叶行: 当年 → 2025 (数据起点)
+for (let y = new Date().getFullYear(); y >= 2025; y--) YR_YEARS.push(y);
 const NAV_GROUPS = [
   { lb: "状态", items: [{ key: "live", lb: "状态" }] },
   { ic: "grp-trips", lb: "行程", items: [
@@ -34,13 +38,15 @@ const NAV_GROUPS = [
     { key: "tripstats", lb: "行程统计" },
     { key: "groups", lb: "行程分组" },
     { key: "map", lb: "足迹地图" },
-    { key: "yearreview", lb: "我的 " + new Date().getFullYear() },   // 3.16.0 年度回顾
   ] },
   { ic: "grp-charging", lb: "充电", items: [
     { key: "charging", lb: "充电记录" },
     { key: "stats", lb: "充电统计" },
     { key: "battery", lb: "电池健康" },
     { key: "chargemap", lb: "充电地图" },
+  ] },
+  { ic: "grp-year", lb: "年度回顾", items: [
+    ...YR_YEARS.map(y => ({ key: "yr-" + y, lb: "我的 " + y })),
   ] },
   { ic: "grp-settings", lb: "设置", items: [
     { key: "settings-account", lb: "账号设置" },
@@ -63,6 +69,7 @@ const DRW_ICONS = {
   groups: "<path d='m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z' /><path d='m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65' /><path d='m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65' />",
   map: "<path d='M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z' /><path d='M15 5.764v15' /><path d='M9 3.236v15' />",
   yearreview: "<path d='M8 2v4' /><path d='M16 2v4' /><rect width='18' height='18' x='3' y='4' rx='2' /><path d='M3 10h18' />",
+  "grp-year": "<path d='M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 10.938A2 2 0 0 0 9.937 9.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 9.5A2 2 0 0 0 15.5 10.938l6.135 1.581a.5.5 0 0 1 0 .964L15.5 15.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z' /><path d='M20 3v4' /><path d='M22 5h-4' /><path d='M4 17v2' /><path d='M5 18H3' />",
   charging: "<path d='M15 7h1a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-2' /><path d='M6 7H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h1' /><path d='m11 7-3 5h4l-3 5' /><line x1='22' x2='22' y1='11' y2='13' />",
   stats: "<path d='M3 3v16a2 2 0 0 0 2 2h16' /><path d='M18 17V9' /><path d='M13 17V5' /><path d='M8 17v-3' />",
   battery: "<rect width='16' height='10' x='2' y='8' rx='2' ry='2' /><line x1='22' x2='22' y1='11' y2='13' /><line x1='6' x2='6' y1='12' y2='12' /><line x1='10' x2='10' y1='12' y2='12' /><line x1='14' x2='14' y1='12' y2='12' />",
@@ -80,6 +87,8 @@ const DRW_ICONS = {
   "grp-settings": "<path d='M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z' /><circle cx='12' cy='12' r='3' />",
   chev: "<path d='m6 9 6 6 6-6' />",
 };
+/* 年度回顾年份叶行 (yr-<年>) 的图标: 键是动态拼的, 造表后补种 */
+YR_YEARS.forEach(y => { DRW_ICONS["yr-" + y] = DRW_ICONS.yearreview; });
 
 /* ---------- 开合 ---------- */
 let drawerShown = false;

@@ -1,37 +1,25 @@
-"""年度回顾聚合 (2026-12-29 新增): 一年的行程/充电一勺烩。
-
-行程度量与行程统计同源 (_trip_rows 取数 + _consumption 电耗 +
-_eff_by_car 桩端定标); 充电直接扫 ChargingProcess (列表页的地址/名字
-装配这里用不上)。年份口径: 本地年 (库内 UTC 裸时间戳, Python 侧按本地
-年分组 —— 与月度统计同款, 免 to_char 方言差异)。
-省钱/减排用通用油车基准, 常量单源在这 (改口径只动这里)。"""
-from datetime import date, datetime
-from datetime import timezone as dt_timezone
+"""年度回顾聚合 (2026-12-29 新增; 2026-12-30 3.17.0 拆两半): 这半管
+总览/最长一程(带路线)/常去地点/逐月/同比 —— 行程度量与行程统计同源
+(_trip_rows 取数 + _consumption 电耗 + _eff_by_car 桩端定标); 充电域
+与散点/点位在 year_points (那边还要 own 库的走过之路)。
+年份口径: 本地年 (库内 UTC 裸时间戳, Python 侧按本地年分组 —— 与月度
+统计同款, 免 to_char 方言差异)。"""
+import json
+from datetime import date
 from typing import Any, Final
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ... import config
-from ..models import Address, ChargingProcess
-from ..schemas import (YearCharging, YearCompare, YearLongest, YearMonth,
-                       YearReview, YearSavings, YearSummary, YearTopPlace)
-from .common import fdate, to_local, _clean_addr
+from ..models import Address
+from ..schemas import (YearCompare, YearLongest, YearMonth, YearPlace,
+                       YearSummary)
+from .common import fdate, to_local, _clean_addr, _keep_pairs
+from .map_roads import roads_rows
 from .trips.trip_listing import _consumption, _eff_by_car
 from .trips.trip_stats import _trip_rows
 
-FUEL_L_PER_100KM: Final = 8.0    # 对照油车: 同级 B 级车百公里油耗 (L)
-FUEL_YUAN_PER_L: Final = 7.5     # 92 号汽油均价 (元/L)
-CO2_KG_PER_L: Final = 2.3        # 汽油燃烧排放 (kg CO2/L)
-COST_COVERAGE_MIN: Final = 0.9   # 费用卡门槛: 有金额会话占比下限
-
-
-def _year_bounds(year: int) -> tuple[datetime, datetime]:
-    """本地年 [1-1, 次年 1-1) → 库内 UTC 裸时间戳边界 (同 DateRange 换算)。"""
-    def utc(y: int) -> datetime:
-        return datetime(y, 1, 1).replace(tzinfo=config.LOCAL_TZ).astimezone(
-            dt_timezone.utc).replace(tzinfo=None)
-    return utc(year), utc(year + 1)
+LONGEST_ROUTE_PER: Final = 400    # 最长一程路线线稿的点数上限
+TOP_PLACES: Final = 5             # 常到访地点条数
 
 
 def _addr_label(addr: Address | None) -> str:
@@ -50,28 +38,6 @@ def _by_year(session: Session,
     return grouped
 
 
-def _charging_year(session: Session, year: int,
-                   car_id: int | None = None) -> YearCharging:
-    """年度充电汇总 + 费用门槛 (按本地年过滤 start_date)。"""
-    start, end = _year_bounds(year)
-    stmt = select(ChargingProcess).where(
-        ChargingProcess.start_date >= start,
-        ChargingProcess.start_date < end)
-    if car_id is not None:
-        stmt = stmt.where(ChargingProcess.car_id == car_id)
-    procs = list(session.scalars(stmt).all())
-    costs = [float(p.cost) for p in procs if p.cost is not None]
-    sessions = len(procs)
-    coverage = len(costs) / sessions if sessions else 0.0
-    return YearCharging(
-        sessions=sessions,
-        kwh_added=round(sum(float(p.charge_energy_added or 0.0)
-                            for p in procs), 1),
-        cost=round(sum(costs), 2) if costs else None,
-        cost_sessions=len(costs), cost_coverage=round(coverage, 3),
-        show_cost=bool(costs) and coverage >= COST_COVERAGE_MIN)
-
-
 def _summary(session: Session, year: int, rows: list[Any],
              km: float) -> YearSummary:
     """年度总览: 次数/里程/开车天数/电耗 (口径与行程统计汇总同源)。"""
@@ -87,29 +53,46 @@ def _summary(session: Session, year: int, rows: list[Any],
                    if total_kwh is not None and km else None))
 
 
-def _longest(rows: list[Any]) -> YearLongest | None:
-    """最长单程 (距离 + 起终点 + 日期; 无里程行 = None)。"""
+def _longest(own: Session, rows: list[Any]) -> YearLongest | None:
+    """最长单程 + 路线线稿: 几何取走过之路 (DriveRoad.pts, 一程一行
+    点查毫秒级; 没拟合/没行 = 空线, 文字照出)。"""
     row = max((r for r in rows if r[0].distance is not None),
               key=lambda r: float(r[0].distance), default=None)
     if row is None:
         return None
     d, s, e = row
+    pairs: list[list[float]] = []
+    for road in roads_rows(own, [int(d.id)]):
+        pairs = _keep_pairs(json.loads(road.pts) if road.pts else [],
+                            LONGEST_ROUTE_PER)
     return YearLongest(km=round(float(d.distance), 1), start=_addr_label(s),
-                       end=_addr_label(e), date=fdate(d.start_date))
+                       end=_addr_label(e), date=fdate(d.start_date),
+                       route=pairs)
 
 
-def _top_place(rows: list[Any]) -> YearTopPlace | None:
-    """年度最常到访的终点 (常用地点的隐藏/别名不在此过滤, v1 口径)。"""
-    ends: dict[str, int] = {}
+def _places(rows: list[Any]) -> list[YearPlace]:
+    """常到访地点 top5 (终点次数; 隐藏/别名口径与 v1 同: 不在此过滤)。"""
+    ends: dict[int, Any] = {}
     for _, _, e in rows:
         if e is not None:
-            ends[_addr_label(e)] = ends.get(_addr_label(e), 0) + 1
-    top = max(ends.items(), key=lambda kv: kv[1]) if ends else None
-    return YearTopPlace(name=top[0], trips=top[1]) if top is not None else None
+            ends[e.id] = e
+    counted: dict[int, int] = {}
+    for _, _, e in rows:
+        if e is not None:
+            counted[e.id] = counted.get(e.id, 0) + 1
+    top = sorted(counted.items(), key=lambda kv: -kv[1])[:TOP_PLACES]
+    out: list[YearPlace] = []
+    for aid, n in top:
+        addr = ends[aid]
+        lat = float(addr.latitude) if addr.latitude is not None else None
+        lng = float(addr.longitude) if addr.longitude is not None else None
+        out.append(YearPlace(name=_addr_label(addr), trips=n,
+                             lat=lat, lng=lng))
+    return out
 
 
 def _months(session: Session, rows: list[Any]) -> list[YearMonth]:
-    """按本地月份的里程/电耗 (最活跃月柱状与电耗冬夏曲线一份数两用)。"""
+    """按本地月份的里程/次数/电耗 (次数柱 + 里程柱 + 能耗柱共用)。"""
     effs = _eff_by_car(session, {d.car_id for d, _, _ in rows})
     by_month: dict[str, list[Any]] = {}
     for d, _, _ in rows:
@@ -121,15 +104,15 @@ def _months(session: Session, rows: list[Any]) -> list[YearMonth]:
                 if (k := _consumption(d, effs.get(d.car_id))[0]) is not None]
         km = sum(float(d.distance) for d in group if d.distance is not None)
         months.append(YearMonth(
-            month=month, km=round(km, 1),
+            month=month, km=round(km, 1), trips=len(group),
+            kwh=round(sum(kwhs), 1) if kwhs else None,
             wh_per_km=round(sum(kwhs) / km * 1000) if kwhs and km else None))
     return months
 
 
 def _compare(year: int, this: list[Any], prev: list[Any],
-             km: float) -> YearCompare | None:
-    """与上一年全年直比 (用户拍板: 直比 + 醒目标注, 不做同窗); 上一年无
-    数据 = None。"""
+             months: list[Any], prev_months: list[Any]) -> YearCompare | None:
+    """与上一年全年直比 (用户拍板: 直比 + 醒目标注); 上一年无数据 = None。"""
     if not prev:
         return None
     first = min(to_local(d.start_date) for d, _, _ in prev).date()
@@ -137,40 +120,7 @@ def _compare(year: int, this: list[Any], prev: list[Any],
     km_prev = sum(float(d.distance) for d, _, _ in prev
                   if d.distance is not None)
     return YearCompare(
-        km=round(km, 1), km_prev=round(km_prev, 1), trips=len(this),
-        trips_prev=len(prev),
+        km=round(sum(m.km for m in months), 1), km_prev=round(km_prev, 1),
+        trips=len(this), trips_prev=len(prev),
         prev_from=fdate(min(d.start_date for d, _, _ in prev))
-        if partial else None, partial=partial)
-
-
-def _savings(km: float, charging: YearCharging) -> YearSavings | None:
-    """省钱/减排 (通用油车基准); 电费走真实账单, 不达标 → saved=None
-    (前端整卡隐藏, 2026-12-29 用户口径「缺少金额的就不展示费用」)。"""
-    if km <= 0:
-        return None
-    liters = km / 100 * FUEL_L_PER_100KM
-    saved = (round(liters * FUEL_YUAN_PER_L - charging.cost, 1)
-             if charging.show_cost and charging.cost is not None else None)
-    return YearSavings(fuel_cost=round(liters * FUEL_YUAN_PER_L, 1),
-                       saved=saved, co2_kg=round(liters * CO2_KG_PER_L, 1))
-
-
-def year_review(session: Session, year: int,
-                car_id: int | None = None) -> YearReview:
-    """年度回顾整卡组 (14 张故事卡的数一次齐)。"""
-    grouped = _by_year(session, car_id)
-    this = grouped.get(year, [])
-    charging = _charging_year(session, year, car_id)
-    if not this and charging.sessions == 0:
-        return YearReview(
-            summary=YearSummary(year=year, km=0.0, trips=0, driving_days=0,
-                                kwh=None, wh_per_km=None),
-            longest=None, top_place=None, months=[], charging=charging,
-            compare=None, savings=None, empty=True)
-    km = sum(float(d.distance) for d, _, _ in this if d.distance is not None)
-    return YearReview(
-        summary=_summary(session, year, this, km),
-        longest=_longest(this), top_place=_top_place(this),
-        months=_months(session, this), charging=charging,
-        compare=_compare(year, this, grouped.get(year - 1, []), km),
-        savings=_savings(km, charging), empty=False)
+        if partial else None, partial=partial, prev_months=prev_months)

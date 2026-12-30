@@ -52,6 +52,10 @@ def test_drawer_tree_icons(auth):
     js = _js(auth)
     i = js.index("const NAV_GROUPS")
     need = set(re.findall(r'(?:key|ic): "([\w-]+)"', js[i:js.index("];", i)]))
+    # 年度组的年份叶行是动态拼键 (yr-<年>), 图标由 DRW_ICONS 造表后的
+    # YR_YEARS.forEach 种子补 (yearreview 同款日历) —— 静态表里没有
+    need = {k for k in need if k != "yr-"}
+    assert "YR_YEARS.forEach" in js, "年份叶行图标种子循环丢了"
     j = js.index("const DRW_ICONS")
     have = set(re.findall(r'^\s+"?([\w-]+)"?: "<', js[j:js.index("};", j)], re.M))
     assert need <= have, f"DRW_ICONS 缺图标: {sorted(need - have)}"

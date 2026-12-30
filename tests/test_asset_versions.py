@@ -272,7 +272,8 @@ def test_guard_assets_versioned_on_shell(auth):
                                                          #   补进族规则 (v8: 左缘边条 40px)
                    ("js/tesla-navigation.js", 4),       # v4: 足迹地图闸 (navigate 拦旁路);
                                                          #   v3: 视图直挂 hidden + 冷启首跳藏净
-                   ("js/tesla-drawer.js", 18),    # v18: 年度回顾入行程组 (我的 <年>, 3.16.0);
+                   ("js/tesla-drawer.js", 19),    # v19: 年度回顾升一级组 (年份叶行, 3.17.0);
+                                                         #   v18: 年度回顾入行程组 (3.16.0);
                                                          #   v17: 足迹闸判据跟服务商
                                                          #   localStorage 记位, 左缘呼出
                                                          #   让位 #menu-fab);
@@ -434,12 +435,12 @@ def test_guard_assets_versioned_on_shell(auth):
 
 
 def test_year_review_assets_versioned(auth):
-    """年度回顾 (3.16.0 新视图): 新资产都带 ?v= (year-review.js v2: 轨迹
-    改道走过之路 + 双请求解耦; tesla-year.css v1), 抽屉加了导航行所以
-    tesla-drawer.js 升 v18。"""
+    """年度回顾 (3.16.0 新视图; 3.17.0 图表化改版): 新资产都带 ?v=
+    (year-review.js v3: 逐卡配图 + 年份伪视图; tesla-year.css v2: 强制
+    吸附 + 图表样式), 抽屉加年度回顾一级组所以 tesla-drawer.js 升 v19。"""
     html = auth.get("/tesla").text
-    for ref in ("js/view/year-review.js?v=2", "css/tesla-year.css?v=1",
-                "js/tesla-drawer.js?v=18"):
+    for ref in ("js/view/year-review.js?v=3", "css/tesla-year.css?v=2",
+                "js/tesla-drawer.js?v=19"):
         assert ref in html, f"{ref} 没带版本号"
 
 

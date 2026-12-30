@@ -11,12 +11,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import Drive
-from .common import _keep_indices
+from .common import _keep_pairs, _year_bounds
 from .map_roads import roads_rows
-from .year_review import _year_bounds
 
-YEAR_TRACK_BUDGET: Final = 4000   # 全年总点数预算 (够画形状, 载荷也轻)
-YEAR_TRACK_MIN_PER: Final = 4     # 单笔至少留的点数 (更短的整笔保留)
+YEAR_TRACK_BUDGET: Final = 24000  # 全年总点数预算 (热力线稿要密度, 3.17.0 提)
+YEAR_TRACK_MIN_PER: Final = 8     # 单笔至少留的点数 (更短的整笔保留)
 
 
 def year_tracks(session: Session, own: Session, year: int,
@@ -36,11 +35,7 @@ def year_tracks(session: Session, own: Session, year: int,
               YEAR_TRACK_BUDGET // max(len(rows), 1))
     strokes: list[list[list[float]]] = []
     for row in rows:
-        flat = json.loads(row.pts) if row.pts else []
-        pairs = [[flat[i], flat[i + 1]]
-                 for i in range(0, len(flat) - 1, 2)]
-        if len(pairs) < 2:
-            continue
-        keep = _keep_indices(len(pairs), per)
-        strokes.append([pairs[i] for i in keep])
+        if len(pairs := _keep_pairs(json.loads(row.pts) if row.pts else [],
+                                    per)) >= 2:
+            strokes.append(pairs)
     return strokes

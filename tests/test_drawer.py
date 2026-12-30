@@ -22,11 +22,21 @@ def _js(auth, name):
 
 
 def _nav_groups(js):
-    """NAV_GROUPS 抠成 [组名, [页键]] 列表 (保持声明序)。"""
+    """NAV_GROUPS 抠成 [组名, [页键]] 列表 (保持声明序)。年度组的年份
+    叶行是动态拼键 (YR_YEARS.map, 键 = "yr-" + 年) —— 按同一公式展开。"""
+    from datetime import datetime
     i = js.index("const NAV_GROUPS")
     block = js[i:js.index("];", i)]
-    return [(m.group(1), re.findall(r'key: "([\w-]+)"', m.group(2)))
-            for m in re.finditer(r'lb: "([^"]+)", items: \[([^\]]*)\]', block)]
+    groups = []
+    for m in re.finditer(r'lb: "([^"]+)", items: \[([^\]]*)\]', block):
+        body = m.group(2)
+        if "YR_YEARS.map" in body:
+            keys = [f"yr-{y}"
+                    for y in range(datetime.now().year, 2024, -1)]
+        else:
+            keys = re.findall(r'key: "([\w-]+)"', body)
+        groups.append((m.group(1), keys))
+    return groups
 
 
 # ---------------------------------------------------------------- 骨架
@@ -56,26 +66,36 @@ def test_drawer_anatomy(auth):
 
 def test_nav_groups_match_dom(auth):
     """NAV_GROUPS ↔ DOM 对账: 组数/组序/组内页序一一对应 (js 的 items
-    vs app.html main 里 section 的先后); 顺序按用户原话 状态/行程/充电/设置。"""
+    vs app.html main 里 section 的先后); 顺序按用户原话 状态/行程/充电,
+    2026-12-30 年度回顾升一级组插充电后 (3.17.0), 设置殿后。年度组的
+    年份叶行 (yr-<年>) 是同段落不同年的参数行 —— 不对应独立 section,
+    DOM 位置对账到 yearreview 那一段。"""
+    from datetime import datetime
     groups = _nav_groups(_js(auth, DRAWER_JS))
-    assert [lb for lb, _ in groups] == ["状态", "行程", "充电", "设置"]
+    assert [lb for lb, _ in groups] == ["状态", "行程", "充电", "年度回顾", "设置"]
+    yr_years = [f"yr-{y}" for y in range(datetime.now().year, 2024, -1)]
     assert dict(groups) == {
         "状态": ["live"],
-        "行程": ["trips", "tripstats", "groups", "map", "yearreview"],   # 行程统计 2026-09-27; 年度回顾 12-29
+        "行程": ["trips", "tripstats", "groups", "map"],   # 行程统计 2026-09-27
         "充电": ["charging", "stats", "battery", "chargemap"],   # 电池健康度 2026-09-27
+        "年度回顾": yr_years,          # 2026-12-30 升一级组 (3.17.0): 年份参数行
         "设置": ["settings-account", "settings-db", "settings-map",
                  # 账号 09-27 拆页居首; 常用地点 09-30 (改名管理入口);
                  # 地点显示 10-18 拆独立页; 后台任务 10-15 (回填进度/重启面板)
                  "settings-drivers", "settings-places",
                  "settings-place-display", "settings-tasks",
                  "changelog"]}
-    assert sum(len(p) for _, p in groups) == 18          # 18 抽屉页零孤儿
+    # 18 个真实视图里 yearreview 本尊没有导航行 (年份参数行代之, 2026
+    # 起每年一行), 其余 17 个一一对应
+    assert sum(len(p) for _, p in groups) == 17 + len(yr_years)
     html = served_page(auth, SHELL)
     keys = [k for _, pages in groups for k in pages]
-    pos = [html.index(f'data-view="{k}"') for k in keys]
+    # 年份参数行对账到 yearreview 段; 其余行必须一一对应独立段
+    pos = [html.index(f'data-view="{"yearreview" if k.startswith("yr-") else k}"')
+           for k in keys]
     assert pos == sorted(pos), "视图顺序与 NAV_GROUPS 不符"
     # 3.10.0 分组明细「详细行程」住进行程弹层当第四页 (跟行驶轨迹/行驶数
-    # 据/行驶统计并列), 不再是二级页 —— data-view 计数回到与 NAV_GROUPS 齐
+    # 据/行驶统计并列), 不再是二级页 —— data-view 计数回到真实视图数
     assert html.count('data-view="') == 18               # 对账没丢页没多页
 
 

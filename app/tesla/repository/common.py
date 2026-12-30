@@ -4,6 +4,7 @@
 """
 from datetime import datetime, timedelta
 from datetime import timezone as dt_timezone
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
@@ -114,3 +115,22 @@ def _clean_addr(s: str | None) -> str:
             continue
         kept.append(p)
     return "".join(kept)[:80] or "未知位置"
+
+
+def _year_bounds(year: int) -> tuple[datetime, datetime]:
+    """本地年 [1-1, 次年 1-1) → 库内 UTC 裸时间戳边界 (年度回顾口径,
+    2026-12-30 从 year_review 下沉共用: year_tracks/year_points 都要)。"""
+    def utc(y: int) -> datetime:
+        return datetime(y, 1, 1).replace(tzinfo=config.LOCAL_TZ).astimezone(
+            dt_timezone.utc).replace(tzinfo=None)
+    return utc(year), utc(year + 1)
+
+
+def _keep_pairs(flat: list[Any], per: int) -> list[list[float]]:
+    """平铺 [lng,lat,...] → 点对数组, 下采样到 per 上限 (首末必留;
+    年度线稿/最长一程路线共用)。"""
+    pairs = [[flat[i], flat[i + 1]] for i in range(0, len(flat) - 1, 2)]
+    if len(pairs) <= per:
+        return pairs
+    keep = _keep_indices(len(pairs), per)
+    return [pairs[i] for i in keep]

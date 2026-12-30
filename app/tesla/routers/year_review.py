@@ -29,14 +29,15 @@ def _default_year() -> int:
 
 @router.get("/review")
 def get_year_review(year: int | None = None, car_id: int | None = None,
-                    db: Session = Depends(database.get_db)) -> YearReview:
+                    db: Session = Depends(database.get_db),
+                    own: Session = Depends(database.get_own_db)) -> YearReview:
     """年度回顾整卡组 (故事流一次拉全)。"""
     y = _default_year() if year is None else year
     key = (y, car_id)
     entry = _review_cache.get(key)
     if entry is not None and time.monotonic() - entry[0] < _CACHE_TTL:
         return entry[1]
-    review = repository.year_review(db, y, car_id)
+    review = repository.year_review(db, own, y, car_id)
     _review_cache[key] = (time.monotonic(), review)
     return review
 

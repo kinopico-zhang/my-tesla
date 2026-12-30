@@ -1,53 +1,47 @@
-"""年度回顾页的接口模型 (2026-12-29 新增, 用户点名「年度回顾功能」):
-一年的行程/充电聚合。省钱/减排按通用油车基准, 常量在 repository 侧单源。"""
+"""年度回顾页的接口模型 (2026-12-29 新增; 2026-12-30 3.17.0 逐卡配图改版:
+月柱 / 双系列同比 / 温度·电耗散点 / 常去地点位 / 充电点位 / 最长一程
+路线线稿; 省钱与减排两张卡随用户点名退役, 费用口径一并退役)。"""
 from pydantic import BaseModel
 
 
 class YearSummary(BaseModel):
-    """年度总览 (封面大数字 / 总里程 / 出行强度三卡的数)。"""
+    """年度总览 (封面大数字 + 出行强度卡共用)。"""
 
     year: int
     km: float                    # 年度里程合计 (km)
     trips: int                   # 行程次数
     driving_days: int            # 开过车的本地日数 (去重)
-    kwh: float | None            # 年度电耗合计 (额定续航差 × 桢端定标)
+    kwh: float | None            # 年度电耗合计 (额定续航差 × 桩端定标)
     wh_per_km: int | None        # 年均电耗 (ΣkWh / Σkm × 1000)
 
 
 class YearLongest(BaseModel):
-    """最长单程 (距离 + 起终点 + 日期)。"""
+    """最长单程: 距离 + 起终点 + 日期 + 路线线稿 (走过之路几何)。"""
 
     km: float
     start: str
     end: str
     date: str
+    route: list[list[float]]     # [[lng, lat], …] 下采样路网折线
 
 
-class YearTopPlace(BaseModel):
-    """年度最常到访的终点 (按到达次数; 常用地点的隐藏/别名不在此过滤,
-    统计页删掉的地点年度卡照常出现 —— 2026-12-29 v1 口径)。"""
+class YearPlace(BaseModel):
+    """常到访地点 (按到达次数降序 top5): 横条图 + 地点位图共用一份数。"""
 
     name: str
     trips: int
+    lat: float | None            # 地址 GPS (WGS-84), 没坐标如实 None
+    lng: float | None
 
 
 class YearMonth(BaseModel):
-    """按月里程/电耗 (最活跃月柱状与电耗冬夏曲线一份数两用)。"""
+    """按月里程/次数/电耗 (次数柱 + 里程柱 + 能耗柱 + 同比双柱共用)。"""
 
     month: str                   # 本地月份 YYYY-MM
     km: float
-    wh_per_km: int | None        # 该月有可用电耗才非 None
-
-
-class YearCharging(BaseModel):
-    """年度充电汇总 + 费用卡门槛。"""
-
-    sessions: int
-    kwh_added: float             # Σ充电电量 (charge_energy_added)
-    cost: float | None           # 有金额会话的费用合计 (一笔都没有 = None)
-    cost_sessions: int           # 带金额的会话数
-    cost_coverage: float         # 覆盖率 0~1 (无会话 = 0)
-    show_cost: bool              # 覆盖率达标 (≥ COST_COVERAGE_MIN)
+    trips: int
+    kwh: float | None            # 该月没定标/无可用行程 = None
+    wh_per_km: int | None
 
 
 class YearCompare(BaseModel):
@@ -59,15 +53,33 @@ class YearCompare(BaseModel):
     trips_prev: int
     prev_from: str | None        # 上一年首行程日期 (不完整时给前端标注)
     partial: bool                # 上一年数据不自年初起 (缺前段)
+    prev_months: list[YearMonth]  # 上一年逐月 (同比双柱的对照柱)
 
 
-class YearSavings(BaseModel):
-    """省钱/减排 (通用油车基准): 电费走真实账单, 账单不达标时 saved=None
-    (前端整卡隐藏, 2026-12-29 用户口径「缺少金额的就不展示费用」)。"""
+class YearEffPoint(BaseModel):
+    """电耗散点的一个点: t=平均气温 (°C), w=该程平均电耗 (Wh/km),
+    m=月份 (1-12, 前端按季节着深浅)。"""
 
-    fuel_cost: float             # 同里程油车油费 (元)
-    saved: float | None          # 油费 − 电费 (元)
-    co2_kg: float                # 相比油车减排 (kg)
+    t: float
+    w: int
+    m: int
+
+
+class YearChargePoint(BaseModel):
+    """充电地点 (按次数降序 top): 充电位图用 (圆径 ∝ 次数)。"""
+
+    name: str
+    lat: float | None
+    lng: float | None
+    sessions: int
+    kwh: float
+
+
+class YearCharging(BaseModel):
+    """年度充电汇总 (次数 + 电量; 费用/省钱口径 3.17.0 随卡退役)。"""
+
+    sessions: int
+    kwh_added: float             # Σ充电电量 (charge_energy_added)
 
 
 class YearReview(BaseModel):
@@ -75,9 +87,10 @@ class YearReview(BaseModel):
 
     summary: YearSummary
     longest: YearLongest | None
-    top_place: YearTopPlace | None
+    places: list[YearPlace]
     months: list[YearMonth]
     charging: YearCharging
     compare: YearCompare | None
-    savings: YearSavings | None
+    eff_points: list[YearEffPoint]
+    charge_points: list[YearChargePoint]
     empty: bool                  # 该年行程与充电都为零 → 前端空态卡

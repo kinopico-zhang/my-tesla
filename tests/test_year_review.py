@@ -1,10 +1,12 @@
-"""年度回顾 API 测试 (2026-12-29 新增): 年聚合口径 / 费用门槛 / 同比
-partial 标注 / 空态 / 默认年 / 轨迹线稿下采样。口径数字对照 seed_factory
-默认行可直接算。"""
+"""年度回顾 API 测试 (2026-12-29 新增; 2026-12-30 3.17.0 改版跟调):
+年聚合口径 / 逐月次数 / 同比双柱数据 / 最长一程路线 / 常去地点 /
+温度·电耗散点 / 充电点位 / 空态 / 默认年 / 轨迹线稿 (走过之路口径,
+2026-12-29 续批改道)。费用/省钱口径 3.17.0 随卡退役, 不再断言。"""
 from datetime import datetime, timezone
 
 import pytest
 
+from app.tesla.models import Address, DriveRoad
 from app.tesla.repository import to_local
 from app.tesla.routers import year_review as yr_router
 from tests.seed_factories import (seed_addresses, seed_car, seed_charging,
@@ -21,24 +23,36 @@ def _clear_cache():
     yr_router._tracks_cache.clear()
 
 
-def _seed_2026(db):
-    """2026: 三笔行程 (两天, 最长 100km, 全落 1→2 地址) + 定标充电。"""
+def _seed_2026(db, owndb):
+    """2026: 三笔行程 (两天, 最长 100km, 1→2 地址) + 定标充电 + 路网行。"""
+    import json
     seed_car(db)
     seed_addresses(db)
+    db.add(Address(id=3, name="天玑公馆", city="深圳市",
+                   display_name="广东省深圳市南山区",
+                   latitude=22.53, longitude=113.93))
+    db.commit()
     seed_drive(db, id=11, start_date=datetime(2026, 3, 1, 1, 0),
                end_date=datetime(2026, 3, 1, 2, 0), distance=42.5,
+               outside_temp_avg=18.5,
                start_rated_range_km=330.0, end_rated_range_km=287.5)
     seed_drive(db, id=12, start_date=datetime(2026, 7, 2, 1, 0),
-               end_date=datetime(2026, 7, 2, 2, 30), distance=100.0)
+               end_date=datetime(2026, 7, 2, 2, 30), distance=100.0,
+               outside_temp_avg=31.0, end_address_id=3)
     seed_drive(db, id=13, start_date=datetime(2026, 7, 2, 12, 0),
-               end_date=datetime(2026, 7, 2, 12, 20), distance=7.5)
+               end_date=datetime(2026, 7, 2, 12, 20), distance=7.5,
+               outside_temp_avg=29.0)
     seed_charging(db, start_date=datetime(2026, 6, 1, 10, 0), cost=30.0)
     seed_charging(db, id=2, start_date=datetime(2026, 8, 1, 10, 0), cost=None)
+    owndb.add(DriveRoad(
+        drive_id=12, status="ok", v=3, n=10, km=100.0,
+        pts=json.dumps([114.0, 22.5, 114.5, 22.6, 115.0, 22.7])))
+    owndb.commit()
 
 
-def test_year_review_cards(db, auth):
-    """整卡组口径: 汇总/最长/高频终点/月度/充电门槛/同比 partial/省钱。"""
-    _seed_2026(db)
+def test_year_review_cards(db, owndb, auth):
+    """整卡组口径: 汇总/逐月 (次数+里程)/最长 (含路线)/地点/散点/同比。"""
+    _seed_2026(db, owndb)
     seed_drive(db, id=21, start_date=datetime(2025, 4, 1, 1, 0),
                end_date=datetime(2025, 4, 1, 1, 30), distance=10.0)  # 上一年
     r = auth.get(f"{REVIEW}?year=2026").json()
@@ -47,48 +61,37 @@ def test_year_review_cards(db, auth):
     assert s["driving_days"] == 2               # 3-1 与 7-2 两天
     assert s["kwh"] is not None and s["wh_per_km"] is not None   # 定标可算
     assert r["empty"] is False
-    # 最长单程: 100km, 起终点短名, 本地日期
-    assert r["longest"] == {"km": 100.0, "start": "华为立体车库",
-                            "end": "长安镇", "date": "2026-07-02"}
-    # 高频终点: 三笔全落地址 2
-    assert r["top_place"] == {"name": "长安镇", "trips": 3}
-    # 月度: 3 月 42.5 / 7 月 107.5
-    assert [(m["month"], m["km"]) for m in r["months"]] == \
-        [("2026-03", 42.5), ("2026-07", 107.5)]
-    # 充电: 2 会话 1 笔有金额 → 覆盖 0.5 不过门槛, 费用值照给但不亮卡
-    c = r["charging"]
-    assert c["sessions"] == 2 and c["cost_sessions"] == 1
-    assert c["cost"] == 30.0 and c["cost_coverage"] == 0.5
-    assert c["show_cost"] is False
-    # 省钱: 电费不达标 → saved=None, 但油费/减排按里程照算
-    sv = r["savings"]
-    assert sv["fuel_cost"] == 90.0 and sv["co2_kg"] == 27.6
-    assert sv["saved"] is None
-    # 同比: 2025 只有 4 月起 → partial + prev_from
+    assert r["charging"] == {"sessions": 2, "kwh_added": 90.0}
+    # 最长单程: 100km + 路线线稿 (走过之路几何, 首末保真)
+    lo = r["longest"]
+    assert (lo["km"], lo["start"], lo["end"], lo["date"]) == \
+        (100.0, "华为立体车库", "天玑公馆", "2026-07-02")
+    assert lo["route"][0] == [114.0, 22.5] and lo["route"][-1] == [115.0, 22.7]
+    # 常到访地点: 地址 2 (长安镇) ×2 居首, 带/不带坐标都如实
+    assert r["places"][0] == {"name": "长安镇", "trips": 2,
+                              "lat": None, "lng": None}
+    assert [p["name"] for p in r["places"]] == ["长安镇", "天玑公馆"]
+    assert r["places"][1]["lat"] == 22.53 and r["places"][1]["lng"] == 113.93
+    # 逐月: 3 月 42.5 (1 次) / 7 月 107.5 (2 次)
+    assert [(m["month"], m["km"], m["trips"]) for m in r["months"]] == \
+        [("2026-03", 42.5, 1), ("2026-07", 107.5, 2)]
+    # 散点: 三程都有气温, 但 12/13 没定标续航 → 只有行程 11 进点
+    assert [(p["t"], p["m"]) for p in r["eff_points"]] == [(18.5, 3)]
+    assert r["eff_points"][0]["w"] > 0
+    # 充电点位: 两次充电都在地址 1 (无坐标 → None)
+    assert r["charge_points"] == [{"name": "华为立体车库", "lat": None,
+                                   "lng": None, "sessions": 2, "kwh": 90.0}]
+    # 同比: 2025 只有 4 月起 → partial + prev_from + 逐月对照数据
     cp = r["compare"]
     assert cp["km"] == 150.0 and cp["km_prev"] == 10.0
-    assert cp["trips_prev"] == 1 and cp["partial"] is True
-    assert cp["prev_from"] == "2025-04-01"
-
-
-def test_year_review_cost_threshold(db, auth):
-    """费用门槛达标: 覆盖 100% → show_cost + saved = 油费 − 真实账单。"""
-    seed_car(db)
-    seed_drive(db, id=31, start_date=datetime(2024, 5, 1, 1, 0),
-               end_date=datetime(2024, 5, 1, 2, 0), distance=40.0)
-    seed_charging(db, start_date=datetime(2024, 5, 2, 10, 0), cost=12.0)
-    r = auth.get(f"{REVIEW}?year=2024").json()
-    c = r["charging"]
-    assert c["sessions"] == 1 and c["cost_sessions"] == 1
-    assert c["cost_coverage"] == 1.0 and c["show_cost"] is True
-    # 40km → 油费 24.0, 省 12.0
-    assert r["savings"]["saved"] == 12.0
-    # 上一年 (2023) 无数据 → 不给同比
-    assert r["compare"] is None
+    assert cp["partial"] is True and cp["prev_from"] == "2025-04-01"
+    assert [(m["month"], m["km"]) for m in cp["prev_months"]] == \
+        [("2025-04", 10.0)]
+    assert "savings" not in r            # 省钱/减排 3.17.0 退役
 
 
 def test_year_review_empty_year(db, auth):
-    """空年份: 空态标记 + 汇总零 + 卡全 None。"""
+    """空年份: 空态标记 + 汇总零 + 卡全空。"""
     seed_car(db)
     seed_addresses(db)
     seed_drive(db)                      # 默认 2026-09-10
@@ -96,7 +99,8 @@ def test_year_review_empty_year(db, auth):
     assert r["empty"] is True
     assert r["summary"]["km"] == 0 and r["summary"]["trips"] == 0
     assert r["longest"] is None and r["months"] == []
-    assert r["compare"] is None and r["savings"] is None
+    assert r["places"] == [] and r["eff_points"] == []
+    assert r["charge_points"] == [] and r["compare"] is None
 
 
 def test_year_review_default_year(db, auth):
@@ -111,8 +115,6 @@ def test_year_tracks_from_roads(db, owndb, auth):
     """轨迹线稿画「走过之路」(DriveRoad.pts 几何, 2026-12-29 续批改道):
     没拟合的行程不画; 原始 positions 千万级无 drive_id 索引, 线稿不走它。"""
     import json
-
-    from app.tesla.models import DriveRoad
     seed_car(db)
     seed_addresses(db)
     seed_drive(db, start_date=datetime(2026, 9, 10, 0, 32),
@@ -129,5 +131,4 @@ def test_year_tracks_from_roads(db, owndb, auth):
     stroke = ts[0]
     assert stroke[0] == [114.0, 22.5]            # 首点保真
     assert stroke[-1] == [114.04, 22.54]         # 末点保真
-    # 空年份 → 空数组
     assert auth.get(f"{TRACKS}?year=2019").json() == []
