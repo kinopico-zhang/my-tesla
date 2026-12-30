@@ -67,13 +67,6 @@ def test_year_review_cards(db, owndb, auth):
     assert (lo["km"], lo["start"], lo["end"], lo["date"]) == \
         (100.0, "华为立体车库", "天玑公馆", "2026-07-02")
     assert lo["route"][0] == [114.0, 22.5] and lo["route"][-1] == [115.0, 22.7]
-    # 极值行程 (3.19.0): 最晚到达 = 行程 13 (20:20), 最早出发 = 行程 11 (09:00)
-    la, ea = r["latest"], r["earliest"]
-    assert (la["time"], la["date"], la["km"]) == ("20:20", "2026-07-02", 7.5)
-    assert la["start"] == "华为立体车库" and la["end"] == "长安镇"
-    assert la["route"] == []
-    assert (ea["time"], ea["date"], ea["km"]) == ("09:00", "2026-03-01", 42.5)
-    assert ea["route"] == []
     # 常到访地点: 地址 2 (长安镇) ×2 居首, 带/不带坐标都如实
     assert r["places"][0] == {"name": "长安镇", "trips": 2,
                               "lat": None, "lng": None}

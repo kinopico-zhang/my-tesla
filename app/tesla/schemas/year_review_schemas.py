@@ -25,17 +25,6 @@ class YearLongest(BaseModel):
     route: list[list[float]]     # [[lng, lat], …] 下采样路网折线
 
 
-class YearEdgeTrip(BaseModel):
-    """最晚到达 / 最早出发的一程 (3.19.0): 标题时刻 + 起终点 + 路线线稿。"""
-
-    km: float
-    start: str
-    end: str
-    date: str
-    time: str                    # 标题时刻 (到达或出发, 本地 HH:MM)
-    route: list[list[float]]     # [[lng, lat], …] 下采样路网折线
-
-
 class YearPlace(BaseModel):
     """常到访地点 (按到达次数降序 top5): 横条图 + 地点位图共用一份数。"""
 
@@ -98,8 +87,6 @@ class YearReview(BaseModel):
 
     summary: YearSummary
     longest: YearLongest | None
-    latest: YearEdgeTrip | None    # 最晚到达的一程 (3.19.0)
-    earliest: YearEdgeTrip | None  # 最早出发的一程 (3.19.0)
     places: list[YearPlace]
     months: list[YearMonth]
     charging: YearCharging
