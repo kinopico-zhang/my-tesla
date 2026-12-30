@@ -12,7 +12,7 @@ from ..models import Address, Charge, ChargingProcess
 from ..schemas import (YearBattery, YearChargePoint, YearCharging,
                        YearReview, YearSuperStation, YearSummary)
 from .charging import battery_health
-from .common import to_local, _year_bounds
+from .common import _year_bounds
 from .year_review import (_addr_label, _by_year, _longest, _months,
                           _places, _summary)
 
