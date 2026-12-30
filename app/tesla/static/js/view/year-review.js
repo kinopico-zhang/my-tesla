@@ -293,6 +293,15 @@ function yrDrawRoute() {
   });
 }
 
+/* 透明离屏层: 几何在层上累积 (发光/半透明), 整层盖回底板 —— 直画在
+   不透明黑底上会被底色吃掉暗掉 (首发实锤「地图只有方格」) */
+function yrLayer() {
+  const layer = document.createElement("canvas");
+  layer.width = YR_MAP_W;
+  layer.height = YR_MAP_H;
+  return [layer, layer.getContext("2d")];
+}
+
 /* 地点位图 (常去地点 / 充电点): 圆径 ∝ sqrt(量), 首名直标 */
 function yrDrawDots(cvId, points, valKey, fmt) {
   const cv = $(cvId);
@@ -303,17 +312,18 @@ function yrDrawDots(cvId, points, valKey, fmt) {
   const ctx = yrMapCtx(cv);
   const P = yrProject(pts, 24);
   const color = getComputedStyle(cv).color;
+  const [layer, lctx] = yrLayer();
   const maxV = Math.max(...points.map(p => p[valKey]), 1);
   points.filter(p => p.lat != null && p.lng != null).forEach(p => {
     const pt = P([p.lng, p.lat]);
     const r = 3 + Math.sqrt(p[valKey] / maxV) * 11;
-    ctx.globalAlpha = 0.45 + 0.55 * p[valKey] / maxV;
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.arc(pt[0], pt[1], r, 0, Math.PI * 2);
-    ctx.fill();
+    lctx.globalAlpha = 0.55 + 0.45 * p[valKey] / maxV;
+    lctx.fillStyle = color;
+    lctx.beginPath();
+    lctx.arc(pt[0], pt[1], r, 0, Math.PI * 2);
+    lctx.fill();
   });
-  ctx.globalAlpha = 1;
+  ctx.drawImage(layer, 0, 0);
   const top = points[0];
   const tp = P([top.lng, top.lat]);
   ctx.font = "12px -apple-system, sans-serif";
@@ -323,29 +333,29 @@ function yrDrawDots(cvId, points, valKey, fmt) {
   ctx.fillText(fmt(top), tp[0], tp[1] + 24);
 }
 
-/* 足迹热力线稿: 叠加发光 (常走的路重叠更亮 —— 哪里常去一眼看出) */
+/* 足迹热力线稿: 透明层上叠加发光 (常走的路重叠更亮), 整层盖回底板 */
 function yrDrawFootprint() {
   const cv = $("#yr-canvas");
   if (!cv || yrDrawn || !yrStrokes) return;
   const ctx = yrMapCtx(cv);
   const P = yrProject(yrStrokes.flat(), 14);
   const color = getComputedStyle(cv).color;
-  ctx.lineWidth = 1.2;
-  ctx.lineJoin = "round";
-  ctx.lineCap = "round";
-  ctx.globalCompositeOperation = "lighter";
-  ctx.strokeStyle = color;
-  ctx.globalAlpha = 0.22;
+  const [layer, lctx] = yrLayer();
+  lctx.lineWidth = 1.2;
+  lctx.lineJoin = "round";
+  lctx.lineCap = "round";
+  lctx.globalCompositeOperation = "lighter";
+  lctx.strokeStyle = color;
+  lctx.globalAlpha = 0.5;
   yrStrokes.forEach(stroke => {
-    ctx.beginPath();
+    lctx.beginPath();
     stroke.forEach(([lng, lat], i) => {
       const pt = P([lng, lat]);
-      if (i) ctx.lineTo(pt[0], pt[1]); else ctx.moveTo(pt[0], pt[1]);
+      if (i) lctx.lineTo(pt[0], pt[1]); else lctx.moveTo(pt[0], pt[1]);
     });
-    ctx.stroke();
+    lctx.stroke();
   });
-  ctx.globalAlpha = 1;
-  ctx.globalCompositeOperation = "source-over";
+  ctx.drawImage(layer, 0, 0);
   yrDrawn = true;
 }
 
