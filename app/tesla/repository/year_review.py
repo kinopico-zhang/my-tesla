@@ -10,7 +10,8 @@ from typing import Any, Final
 from sqlalchemy.orm import Session
 
 from ..models import Address
-from ..schemas import (YearLongest, YearMonth, YearPlace, YearSummary)
+from ..schemas import (YearLongest, YearMonth, YearPlace, YearStayPlace,
+                       YearSummary)
 from .common import fdate, to_local, _clean_addr, _keep_pairs
 from .map_roads import roads_rows
 from .trips.trip_listing import _consumption, _eff_by_car
@@ -98,6 +99,25 @@ def _places(rows: list[Any]) -> list[YearPlace]:
         out.append(YearPlace(name=_addr_label(addr), trips=n,
                              lat=lat, lng=lng))
     return out
+
+
+def _stays(rows: list[Any]) -> list[YearStayPlace]:
+    """待得最久的地方 top5 (3.18.0 续 30, 用户点名「按停车时间来算」):
+    停留 = 到达 (上一程终点) 到再次出发的间隔, 按地址短名累计; 只算
+    年内相邻程 (跨年首尾不计), 下一程起点 ≠ 上一程终点 (挪去别处) 不算。"""
+    dwell: dict[str, int] = {}
+    for i in range(len(rows) - 1):
+        cur, nxt = rows[i], rows[i + 1]        # rows 按出发时间升序
+        if cur[0].end_date is None or cur[2] is None or nxt[1] is None:
+            continue
+        if _addr_label(cur[2]) != _addr_label(nxt[1]):
+            continue
+        gap = (nxt[0].start_date - cur[0].end_date).total_seconds() / 60
+        if gap > 0:
+            name = _addr_label(cur[2])
+            dwell[name] = dwell.get(name, 0) + int(gap)
+    top = sorted(dwell.items(), key=lambda kv: -kv[1])[:5]
+    return [YearStayPlace(name=n, minutes=m) for n, m in top]
 
 
 def _months(session: Session, rows: list[Any]) -> list[YearMonth]:

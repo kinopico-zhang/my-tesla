@@ -16,7 +16,7 @@ from .charging import battery_health
 from .year_costs import _assassin, _expensive_stations
 from .common import _year_bounds
 from .year_review import (_addr_label, _by_year, _longest, _months,
-                          _places, _summary)
+                          _places, _stays, _summary)
 
 TOP_CHARGE_POINTS: Final = 12    # 充电位图取的地点数
 
@@ -163,7 +163,7 @@ def year_review(session: Session, own: Session, year: int,
         return YearReview(
             summary=YearSummary(year=year, km=0.0, trips=0, driving_days=0,
                                 kwh=None, wh_per_km=None),
-            longest=None, places=[], months=[], charging=charging,
+            longest=None, places=[], stays=[], months=[], charging=charging,
             battery=None, superchargers=[], assassin=None,
             charge_stations=[],
             expensive_stations=[],
@@ -174,6 +174,7 @@ def year_review(session: Session, own: Session, year: int,
         summary=_summary(session, year, this, km),
         longest=_longest(own, this),
         places=_places(this),
+        stays=_stays(this),
         months=months,
         charging=charging,
         battery=_battery(session, year, car_id),

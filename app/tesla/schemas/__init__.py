@@ -97,6 +97,7 @@ from .year_review_schemas import (
     YearPlace,
     YearReview,
     YearSuperStation,
+    YearStayPlace,
     YearSummary,
 )
 
@@ -129,6 +130,7 @@ __all__ = [
     "YearCharging",
     "YearExpStation",
     "YearLongest", "YearMonth", "YearPlace", "YearReview",
+    "YearStayPlace",
     "YearSuperStation",
     "YearSummary",
 ]

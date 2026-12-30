@@ -116,12 +116,21 @@ class YearChargeStation(BaseModel):
     lng: float | None
 
 
+class YearStayPlace(BaseModel):
+    """待得最久的地方 top5 (3.18.0 续 30): 停留时长 = 到达 (上一程终点)
+    到再次出发的间隔, 按停车时间累计; 同名地址并账 (与常去地点同口径)。"""
+
+    name: str
+    minutes: int               # 累计停留分钟
+
+
 class YearReview(BaseModel):
     """年度回顾整卡组 (故事流一次拉全)。"""
 
     summary: YearSummary
     longest: YearLongest | None
     places: list[YearPlace]
+    stays: list[YearStayPlace]
     months: list[YearMonth]
     charging: YearCharging
     battery: YearBattery | None

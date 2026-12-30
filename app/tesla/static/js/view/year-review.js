@@ -89,6 +89,21 @@ function yrPlaces(ps) {
     ${hasMap ? '<div class="yr-amap" data-kind="places"></div>' : ""}`);
 }
 
+function yrStays(sts) {
+  const maxM = Math.max(...sts.map(s => s.minutes), 1);
+  const fmtDur = m => m >= 1440
+    ? `${Math.round(m / 1440)} 天` : m >= 60
+      ? `${Math.round(m / 60)} 小时` : `${m} 分钟`;
+  return yrCard(`<p class="yr-kicker">待得最久的地方</p>
+    <div class="yr-hbars">${sts.map((s, i) => `
+      <div class="yr-hbar"><span class="yr-hbar-n">${i + 1}</span>
+        <span class="yr-hbar-name">${esc(s.name)}</span>
+        <i style="--w:${Math.max(8, Math.round(s.minutes / maxM * 100))}"></i>
+        <span class="yr-hbar-v">${fmtDur(s.minutes)}</span></div>`).join("")}
+    </div>
+    <p class="yr-note">按停车时间累计: 到达后到再次出发的间隔</p>`);
+}
+
 function yrMonthsCard(ms) {
   return yrCard(`<p class="yr-kicker">最活跃的月份</p>
     <p class="yr-chart-cap">次数最多</p>
@@ -202,6 +217,7 @@ function yrRender() {
       () => yrCover(s),
       () => r.longest ? yrLongest(r.longest) : "",
       () => r.places.length ? yrPlaces(r.places) : "",
+      () => r.stays.length ? yrStays(r.stays) : "",
       () => r.months.length ? yrMonthsCard(r.months) : "",
       () => yrEnergy(s, r.months),
       () => r.battery ? yrBattery(r.battery) : "",

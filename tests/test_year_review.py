@@ -37,7 +37,7 @@ def _seed_2026(db, owndb):
                start_rated_range_km=330.0, end_rated_range_km=287.5)
     seed_drive(db, id=12, start_date=datetime(2026, 7, 2, 1, 0),
                end_date=datetime(2026, 7, 2, 2, 30), distance=100.0,
-               end_address_id=3)
+               start_address_id=2, end_address_id=3)
     seed_drive(db, id=13, start_date=datetime(2026, 7, 2, 12, 0),
                end_date=datetime(2026, 7, 2, 12, 20), distance=7.5,
 )
@@ -69,7 +69,7 @@ def test_year_review_cards(db, owndb, auth):
     # 最长单程: 100km + 路线线稿 (走过之路几何, 首末保真)
     lo = r["longest"]
     assert (lo["km"], lo["start"], lo["end"], lo["date"]) == \
-        (100.0, "华为立体车库", "天玑公馆", "2026-07-02")
+        (100.0, "长安镇", "天玑公馆", "2026-07-02")
     assert lo["route"][0] == [114.0, 22.5] and lo["route"][-1] == [115.0, 22.7]
     # 超充 Top 榜: 种子默认 Charge 采样 brand=Tesla, 地址 1 两会话
     assert r["superchargers"] == [{"name": "深圳市·华为立体车库", "sessions": 2,
@@ -82,6 +82,9 @@ def test_year_review_cards(db, owndb, auth):
     # 贵站榜: 地址 1 唯一有账单站 (30 元 / 45 度 = 0.67 均价)
     assert r["expensive_stations"] == [{"name": "深圳市·华为立体车库", "price": 0.67,
                                         "kwh": 45.0, "cost": 30.0}]
+    # 待得最久 (3.18.0 续 30): 11 终=2, 12 起=2 → 同址间隔 (3/1 02:00 →
+    # 7/2 01:00 UTC = 7178 分); 12 终=3 vs 13 起=2 → 不算; 13 后无程 → 尾不算
+    assert r["stays"] == [{"name": "长安镇", "minutes": 177060}]
     # 常到访地点: 地址 2 (长安镇) ×2 居首, 带/不带坐标都如实
     assert r["places"][0] == {"name": "长安镇", "trips": 2,
                               "lat": None, "lng": None}
