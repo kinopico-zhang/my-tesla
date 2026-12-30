@@ -87,6 +87,7 @@ from .trip_stats_schemas import (
 )
 from .year_review_schemas import (
     YearChargePoint,
+    YearAssassin,
     YearBattery,
     YearCharging,
     YearLongest,
@@ -122,7 +123,7 @@ __all__ = [
     "TripMonthlyStat",
     "TripRegions", "TripStatsSummary",
     "TripTollIn", "TripTrack", "TripsPage",
-    "YearBattery", "YearChargePoint", "YearCharging",
+    "YearAssassin", "YearBattery", "YearChargePoint", "YearCharging",
     "YearLongest", "YearMonth", "YearPlace", "YearReview",
     "YearSuperStation",
     "YearSummary",

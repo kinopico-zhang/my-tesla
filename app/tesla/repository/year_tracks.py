@@ -14,8 +14,9 @@ from ..models import Drive
 from .common import _keep_pairs, _year_bounds
 from .map_roads import roads_rows
 
-YEAR_TRACK_BUDGET: Final = 12000  # 全年总点数预算 (2026-12-30 降压: 24k 在内存吃紧的
-                                     # NAS 上叠出两连击不应答, 减半保形状)
+YEAR_TRACK_BUDGET: Final = 100000  # 全年总点数预算 (3.18.0 续 12: RoadsGrid 渲染
+                                      # 要路网密度 — 12k 抽稀后点距数公里, 栅格计数
+                                      # 走 DDA 爆百万格; 10 万点 ≈ 足迹页同口径)
 YEAR_TRACK_MIN_PER: Final = 6      # 单笔至少留的点数 (更短的整笔保留)
 
 

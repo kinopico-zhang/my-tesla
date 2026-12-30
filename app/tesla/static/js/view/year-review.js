@@ -132,7 +132,7 @@ function yrBattery(b) {
       · 这一年衰减 ${b.drop_pct}%</p>`);
 }
 
-function yrCharging(c, cps) {
+function yrCharging(c, cps, a) {
   const hasMap = cps.some(p => p.lat != null && p.lng != null);
   const costDiv = c.cost != null
     ? `<div><span class="yr-num sm">¥${yrInt(c.cost)}</span><span class="yr-unit">电费</span></div>` : "";
@@ -143,15 +143,21 @@ function yrCharging(c, cps) {
       ${costDiv}
     </div>
     <p class="yr-note">平均每次 ${c.sessions ? Math.round(c.kwh_added / c.sessions) : "—"} kWh${c.cost != null ? ` · 电费按 ${c.cost_sessions} 笔有账单会话计` : ""}</p>
+    ${a ? `<p class="yr-killer">🗡 充电刺客 · ${esc(a.name)} · ¥${a.price.toFixed(2)}/kWh</p>
+    <p class="yr-note">那笔 ¥${a.cost.toFixed(2)} 充了 ${a.kwh} kWh · ${esc(a.date)}</p>` : ""}
     ${hasMap ? '<div class="yr-amap" data-kind="charge"></div><p class="yr-chart-cap">常去的充电点 (圆越大次数越多)</p>' : ""}`);
 }
 
-function yrSuperStation(sc) {
-  const hasMap = sc.lat != null && sc.lng != null;
-  return yrCard(`<p class="yr-kicker">最爱的超充站</p>
-    <p class="yr-place">⚡ ${esc(sc.name)}</p>
-    <p class="yr-note">这一年去了 ${yrInt(sc.sessions)} 次</p>
-    ${hasMap ? '<div class="yr-amap" data-kind="super"></div>' : ""}`);
+function yrSuperStations(scs) {
+  const max = Math.max(...scs.map(s => s.sessions), 1);
+  return yrCard(`<p class="yr-kicker">常去的特斯拉超充站</p>
+    <div class="yr-hbars">${scs.map((s, i) => `
+      <div class="yr-hbar"><span class="yr-hbar-n">${i + 1}</span>
+        <span class="yr-hbar-name">${esc(s.name)}</span>
+        <i style="--w:${Math.max(8, Math.round(s.sessions / max * 100))}"></i>
+        <span class="yr-hbar-v">${yrInt(s.sessions)} 次</span></div>`).join("")}
+    </div>
+    <p class="yr-note">⚡ 超充按特斯拉品牌快充会话计</p>`);
 }
 
 function yrFootprint(strokes, s) {
@@ -188,8 +194,9 @@ function yrRender() {
       () => r.months.length ? yrMonthsCard(r.months) : "",
       () => yrEnergy(s, r.months),
       () => r.battery ? yrBattery(r.battery) : "",
-      () => r.charging.sessions ? yrCharging(r.charging, r.charge_points) : "",
-      () => r.supercharger ? yrSuperStation(r.supercharger) : "",
+      () => r.charging.sessions
+        ? yrCharging(r.charging, r.charge_points, r.assassin) : "",
+      () => r.superchargers.length ? yrSuperStations(r.superchargers) : "",
       () => yrStrokes && yrStrokes.length ? yrFootprint(yrStrokes, s) : "",
       () => yrTailCard(s.year),
     ];
@@ -263,21 +270,6 @@ async function yrInitCardMap(holder) {
         map.add(marks);
         map.setFitView(marks, false, [40, 40, 40, 40]);
         yrMaps[kind === "places" ? "n_places" : "n_charge"] = marks.length;
-      } else if (kind === "super" && yrData.supercharger) {
-        // 最爱超充站独立地图 (3.18.0 续 9: 单独一页): 单站绿圈 + 钉名,
-        // 视野直接锁站 (zoom 14), 不与充电点混排
-        const sc = yrData.supercharger;
-        map = mapLib.createMap(holder, { zoom: 14, center: [114.05, 22.55] });
-        const g = mapLib.gcj([sc.lng, sc.lat]);
-        map.add(mapLib.circleMarker({
-          center: g, radius: 13, strokeWeight: 3,
-          strokeColor: "#1fa349", fillColor: "#1fa349", fillOpacity: 0.9 }));
-        map.add(mapLib.marker({
-          position: g,
-          content: `<span class="yr-sc-pin">${esc(sc.name.slice(0, 12))}</span>`,
-        }));
-        map.setZoomAndCenter(14, g);
-        yrMaps.n_super = 2;
       } else if (kind === "footprint") {
         // 足迹地图同款渲染 (3.18.0 续 10, 用户点名「按照足迹地图的渲染
         // 逻辑」): RoadsGrid 栅格计数 (每程路径格序列累加走过次数) → 对数
@@ -293,7 +285,8 @@ async function yrInitCardMap(holder) {
             k => stat.set(k, (stat.get(k) || 0) + 1));
           return flat;
         });
-        const max = Math.max(...stat.values(), 1);
+        let max = 1;                    // 百万格不许展开 (炸栈实锤), 循环取
+        stat.forEach(v => { if (v > max) max = v; });
         const lines = flats.map(flat => {
           let hi = 0;
           for (let i = 0; i < flat.length; i += 2) {

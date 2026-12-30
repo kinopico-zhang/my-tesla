@@ -7,6 +7,7 @@ import time
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from ... import database
@@ -46,13 +47,15 @@ def get_year_review(year: int | None = None, car_id: int | None = None,
 def get_year_tracks(year: int | None = None, car_id: int | None = None,
                     db: Session = Depends(database.get_db),
                     own: Session = Depends(database.get_own_db)
-                    ) -> list[list[list[float]]]:
+                    ) -> JSONResponse:
     """年度轨迹线稿 (走过之路几何, 每程一笔)。"""
     y = _default_year() if year is None else year
     key = (y, car_id)
     entry = _tracks_cache.get(key)
     if entry is not None and time.monotonic() - entry[0] < _CACHE_TTL:
-        return entry[1]
+        return JSONResponse(content=entry[1], headers={
+            "Cache-Control": "private, max-age=600"})
     tracks = repository.year_tracks(db, own, y, car_id)
     _tracks_cache[key] = (time.monotonic(), tracks)
-    return tracks
+    return JSONResponse(content=tracks, headers={
+        "Cache-Control": "private, max-age=600"})

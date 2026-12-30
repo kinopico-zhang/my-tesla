@@ -77,13 +77,24 @@ class YearCharging(BaseModel):
 
 
 class YearSuperStation(BaseModel):
-    """最喜欢的特斯拉超充站 (3.18.0 续 8): Tesla 品牌快充会话数最多的
-    充电地点 (超充判定与充电记录同口径: 采样 fast_charger_brand = Tesla)。"""
+    """常去的特斯拉超充站 (3.18.0 续 8 起, 续 11 改 top 榜): Tesla 品牌
+    快充会话数最多的前几个充电地点 (超充判定与充电记录同口径)。"""
 
     name: str
     sessions: int
     lat: float | None
     lng: float | None
+
+
+class YearAssassin(BaseModel):
+    """充电刺客 (3.18.0 续 13): 单价最贵的一笔充电 (≥5 度才评 —— 小电量
+    笔的摊销单价虚高, 不算数)。"""
+
+    name: str
+    price: float                 # ¥/kWh
+    kwh: float
+    cost: float
+    date: str
 
 
 class YearReview(BaseModel):
@@ -95,6 +106,7 @@ class YearReview(BaseModel):
     months: list[YearMonth]
     charging: YearCharging
     battery: YearBattery | None
-    supercharger: YearSuperStation | None
+    superchargers: list[YearSuperStation]
+    assassin: YearAssassin | None
     charge_points: list[YearChargePoint]
     empty: bool                  # 该年行程与充电都为零 → 前端空态卡

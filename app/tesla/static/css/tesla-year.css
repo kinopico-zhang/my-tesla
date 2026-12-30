@@ -6,6 +6,7 @@
    令牌, 数字不上色; 触屏无 hover, 交互靠点选。 */
 #view-yearreview {
   --blue: #3987e5;      /* 轨迹/柱/散点色 (与足迹页轨迹线一致) */
+  --amber: #ff9f0a;     /* 充电刺客警示色 */
 }
 
 /* 故事流: 强制贴卡推进, stop:always 防快甩跳卡 */
@@ -92,9 +93,10 @@
 .yr-hbar-v { font-size: 12px; color: var(--ink-2); text-align: right;
              font-variant-numeric: tabular-nums; }
 
-/* 超充最爱 (3.18.0 续 9 拆独立页): 地图钉标 */
-.yr-sc-pin { background: #1fa349; color: #fff; font-size: 11px;
-             padding: 2px 7px; border-radius: 8px; white-space: nowrap; }
+/* 充电刺客行 (3.18.0 续 13): 单价最贵警示色 */
+.yr-killer { font-size: 14px; color: var(--amber); font-weight: 600;
+             margin-top: 12px; }
+.yr-killer + .yr-note { margin-top: 4px; }
 
 /* 电池健康曲线 (3.18.0 续 7): 2px 线 + 首尾点, 轴线/刻度同散点 */
 .yr-bat-line { fill: none; stroke: var(--green); stroke-width: 2;
