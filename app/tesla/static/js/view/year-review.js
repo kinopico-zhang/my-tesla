@@ -163,8 +163,7 @@ function yrAssassin(a, exps) {
   return yrCard(`<p class="yr-kicker">充电刺客</p>
     <div class="yr-hero sm"><span class="yr-num">¥${a.price.toFixed(2)}</span><span class="yr-unit">/kWh</span></div>
     <p class="yr-place">🗡 ${esc(a.name)}</p>
-    <p class="yr-note">那笔 ¥${a.cost.toFixed(2)} 充了 ${a.kwh} kWh · ${esc(a.date)}
-      · 单价最贵的一笔 (充了至少 5 度才算数)</p>
+    <p class="yr-note">那笔 ¥${a.cost.toFixed(2)} 充了 ${a.kwh} kWh · ${esc(a.date)}</p>
     ${exps.length ? `<p class="yr-chart-cap">单价最贵的充电站</p>
     <div class="yr-hbars">${exps.map((e, i) => `
       <div class="yr-hbar"><span class="yr-hbar-n">${i + 1}</span>
@@ -172,7 +171,7 @@ function yrAssassin(a, exps) {
         <i style="--w:${Math.max(8, Math.round(e.price / maxP * 100))}"></i>
         <span class="yr-hbar-v">¥${e.price.toFixed(2)}</span></div>`).join("")}
     </div>
-    <p class="yr-note">站均单价 = 总电费 ÷ 总电量 (至少充过 5 度)</p>` : ""}`, "yr-killer-card");
+    <p class="yr-note">站均单价 = 总电费 ÷ 总电量</p>` : ""}`, "yr-killer-card");
 }
 
 function yrFootprint(strokes, s) {
