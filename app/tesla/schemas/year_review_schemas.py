@@ -107,6 +107,15 @@ class YearExpStation(BaseModel):
     cost: float
 
 
+class YearChargeStation(BaseModel):
+    """到访过的充电站 (3.18.0 续 22 充电足迹页): 去过就记, 不带次数/电量
+    (用户点名「只要去过就点个点」)。"""
+
+    name: str
+    lat: float | None
+    lng: float | None
+
+
 class YearReview(BaseModel):
     """年度回顾整卡组 (故事流一次拉全)。"""
 
@@ -120,4 +129,5 @@ class YearReview(BaseModel):
     assassin: YearAssassin | None
     expensive_stations: list[YearExpStation]
     charge_points: list[YearChargePoint]
+    charge_stations: list[YearChargeStation]
     empty: bool                  # 该年行程与充电都为零 → 前端空态卡

@@ -9,8 +9,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..models import Address, Charge, ChargingProcess
-from ..schemas import (YearBattery, YearChargePoint, YearCharging,
-                       YearReview, YearSuperStation, YearSummary)
+from ..schemas import (YearBattery, YearChargePoint, YearChargeStation,
+                       YearCharging, YearReview, YearSuperStation,
+                       YearSummary)
 from .charging import battery_health
 from .year_costs import _assassin, _expensive_stations
 from .common import _year_bounds
@@ -126,6 +127,31 @@ def _super_stations(session: Session, year: int,
     return out
 
 
+def _charge_stations(session: Session, year: int,
+                     car_id: int | None = None) -> list[YearChargeStation]:
+    """到访过的充电站 (3.18.0 续 22 充电足迹页): 年内充过电的全部不同地点,
+    去过就记不带次数; 没坐标的照记 (计数用, 地图上不画)。"""
+    start, end = _year_bounds(year)
+    stmt = (select(ChargingProcess.address_id)
+            .where(ChargingProcess.start_date >= start,
+                   ChargingProcess.start_date < end,
+                   ChargingProcess.address_id.is_not(None)))
+    if car_id is not None:
+        stmt = stmt.where(ChargingProcess.car_id == car_id)
+    stmt = stmt.distinct()
+    aids = [int(a) for (a,) in session.execute(stmt).all() if a is not None]
+    out = []
+    for aid in aids:
+        addr = session.get(Address, aid)
+        out.append(YearChargeStation(
+            name=_addr_label(addr),
+            lat=float(addr.latitude) if addr is not None
+            and addr.latitude is not None else None,
+            lng=float(addr.longitude) if addr is not None
+            and addr.longitude is not None else None))
+    return out
+
+
 def year_review(session: Session, own: Session, year: int,
                 car_id: int | None = None) -> YearReview:
     """年度回顾整卡组 (故事流一次拉全; 散点/点位/充电在这, 其余在
@@ -139,6 +165,7 @@ def year_review(session: Session, own: Session, year: int,
                                 kwh=None, wh_per_km=None),
             longest=None, places=[], months=[], charging=charging,
             battery=None, superchargers=[], assassin=None,
+            charge_stations=[],
             expensive_stations=[],
             charge_points=[], empty=True)
     km = sum(float(d.distance) for d, _, _ in this if d.distance is not None)
@@ -154,4 +181,5 @@ def year_review(session: Session, own: Session, year: int,
         assassin=_assassin(session, year, car_id),
         expensive_stations=_expensive_stations(session, year, car_id),
         charge_points=_charge_points(session, year, car_id),
+        charge_stations=_charge_stations(session, year, car_id),
         empty=False)

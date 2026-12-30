@@ -146,6 +146,17 @@ function yrCharging(c, cps) {
     ${hasMap ? '<div class="yr-amap" data-kind="charge"></div><p class="yr-chart-cap">常去的充电点 (圆越大次数越多)</p>' : ""}`);
 }
 
+function yrChargeFootprint(c, sts) {
+  const hasMap = sts.some(s => s.lat != null && s.lng != null);
+  return yrCard(`<p class="yr-kicker">2026 充电足迹</p>
+    <div class="yr-duo three">
+      <div><span class="yr-num sm" data-count="${sts.length}">${yrInt(sts.length)}</span><span class="yr-unit">个站</span></div>
+      <div><span class="yr-num sm" data-count="${Math.round(c.kwh_added)}">${yrInt(c.kwh_added)}</span><span class="yr-unit">kWh</span></div>
+      <div><span class="yr-num sm">¥${yrInt(c.cost || 0)}</span><span class="yr-unit">电费</span></div>
+    </div>
+    ${hasMap ? '<div class="yr-amap" data-kind="chstations"></div><p class="yr-chart-cap">到过的每个充电站都点一个点</p>' : ""}`);
+}
+
 function yrSuperStations(scs) {
   const max = Math.max(...scs.map(s => s.sessions), 1);
   return yrCard(`<p class="yr-kicker">常去的特斯拉超充站</p>
@@ -209,6 +220,7 @@ function yrRender() {
       () => yrEnergy(s, r.months),
       () => r.battery ? yrBattery(r.battery) : "",
       () => r.charging.sessions ? yrCharging(r.charging, r.charge_points) : "",
+      () => r.charging.sessions ? yrChargeFootprint(r.charging, r.charge_stations) : "",
       () => r.superchargers.length ? yrSuperStations(r.superchargers) : "",
       () => r.assassin ? yrAssassin(r.assassin, r.expensive_stations) : "",
       () => yrStrokes && yrStrokes.length ? yrFootprint(yrStrokes, s) : "",
@@ -330,15 +342,28 @@ async function yrInitCardMap(holder) {
           const o = tierOpts(map.getZoom());
           lines.forEach(l => l.setOptions(o));
         });
-        let west = Infinity, south = Infinity, east = -Infinity, north = -Infinity;
-        yrStrokes.flat().forEach(([lng, lat]) => {
-          if (lng < west) west = lng;
-          if (lng > east) east = lng;
-          if (lat < south) south = lat;
-          if (lat > north) north = lat;
-        });
-        map.setBounds(mapLib.bounds([west, south, east, north]));
+        // 视野 (3.18.0 续 21: setBounds fit 全年含跨城外点 → 拉到 zoom 5,
+        // 「定格精度消失」的真根): 不 fit 全框 —— 落数据质心 + zoom 11 城市
+        // 级 (日常活动的密度区一屏在内), 外地长旅自己缩小去看
+        let sx = 0, sy = 0, n = 0;
+        yrStrokes.forEach(s => s.forEach(([lng, lat]) => {
+          sx += lng; sy += lat; n += 1;
+        }));
+        map.setZoomAndCenter(11, n ? mapLib.gcj([sx / n, sy / n])
+                                   : [114.05, 22.55]);
         yrMaps.n_footprint = lines.length;
+      } else if (kind === "chstations" && yrData.charge_stations) {
+        // 充电足迹 (3.18.0 续 22): 去过就点个点 — 均一小蓝点, 不分次数
+        map = mapLib.createMap(holder, { zoom: 11, center: [114.05, 22.55] });
+        const pts = yrData.charge_stations
+          .filter(s => s.lat != null && s.lng != null);
+        const marks = pts.map(s => mapLib.circleMarker({
+          center: mapLib.gcj([s.lng, s.lat]),
+          radius: 4.5, strokeWeight: 1.5, strokeColor: "#3987e5",
+          strokeOpacity: 0.9, fillColor: "#3987e5", fillOpacity: 0.6 }));
+        map.add(marks);
+        map.setFitView(marks, false, [40, 40, 40, 40]);
+        yrMaps.n_chstations = marks.length;
       }
       if (map) yrMaps[kind] = { map };
     } catch (_e) {
