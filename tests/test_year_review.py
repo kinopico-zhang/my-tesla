@@ -97,6 +97,7 @@ def test_year_review_empty_year(db, auth):
     assert r["longest"] is None and r["months"] == []
     assert r["places"] == [] and r["eff_points"] == []
     assert r["charge_points"] == []
+    assert r["battery"] is None          # 种子默认无满充采样
 
 
 def test_year_review_default_year(db, auth):
@@ -105,6 +106,30 @@ def test_year_review_default_year(db, auth):
     r = auth.get(REVIEW).json()
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     assert r["summary"]["year"] == to_local(now).year
+
+
+def test_year_battery_curve(db, auth):
+    """电池健康年卡 (3.18.0 续 7): 满充过程的日采样按年筛, 起止/衰降对数;
+    种默认行不满充 (end 80) 不进曲线。"""
+    from tests.seed_factories import seed_charge
+    seed_car(db)
+    seed_drive(db, start_date=datetime(2026, 3, 1, 1, 0),
+               end_date=datetime(2026, 3, 1, 2, 0), distance=10.0)
+    p1 = seed_charging(db, start_date=datetime(2026, 2, 1, 10, 0),
+                       end_date=datetime(2026, 2, 1, 18, 0), end_battery_level=100)
+    seed_charge(db, p1.id, battery_level=100,
+                rated_battery_range_km=430.0,
+                date=datetime(2026, 2, 1, 16, 0))
+    p2 = seed_charging(db, id=9, start_date=datetime(2026, 11, 5, 9, 0),
+                       end_date=datetime(2026, 11, 5, 17, 0), end_battery_level=100)
+    seed_charge(db, p2.id, battery_level=100,
+                rated_battery_range_km=421.4,
+                date=datetime(2026, 11, 5, 15, 0))
+    r = auth.get(f"{REVIEW}?year=2026").json()
+    b = r["battery"]
+    assert b["start_km"] == 430.0 and b["end_km"] == 421.4
+    assert b["drop_pct"] == 2.0
+    assert [p[0] for p in b["points"]] == ["2026-02-01", "2026-11-05"]
 
 
 def test_year_tracks_from_roads(db, owndb, auth):

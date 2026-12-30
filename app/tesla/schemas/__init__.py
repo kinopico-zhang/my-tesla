@@ -87,6 +87,7 @@ from .trip_stats_schemas import (
 )
 from .year_review_schemas import (
     YearChargePoint,
+    YearBattery,
     YearCharging,
     YearEffPoint,
     YearLongest,

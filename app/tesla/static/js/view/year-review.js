@@ -130,6 +130,32 @@ function yrEfficiency(pts) {
     <p class="yr-note">${pts.length} 程有气温与电耗记录 · 冬冷电耗高, 夏热空调也耗, 两头翘中间低</p>`);
 }
 
+function yrBattery(b) {
+  // 曲线: x = 采样序, y 放大到 [min,max±pad] (衰降幅度小, 0 基轴看不出)
+  const w = 320, h = 150, pad = 26;
+  const km = b.points.map(p => p[1]);
+  const lo = Math.min(...km) - 2, hi = Math.max(...km) + 2;
+  const X = i => pad + i * (w - 2 * pad) / (b.points.length - 1);
+  const Y = v => pad + (1 - (v - lo) / (hi - lo || 1)) * (h - 2 * pad);
+  const line = b.points.map((p, i) =>
+    `${X(i).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(" ");
+  const first = b.points[0], last = b.points[b.points.length - 1];
+  return yrCard(`<p class="yr-kicker">电池健康</p>
+    <div class="yr-hero sm"><span class="yr-num" data-count="${Math.round(b.end_km)}">${yrInt(b.end_km)}</span><span class="yr-unit">km 满电</span></div>
+    <svg class="yr-sc" viewBox="0 0 ${w} ${h}" role="img" aria-label="年内满电续航曲线">
+      <line x1="${pad}" y1="${h - pad}" x2="${w - pad}" y2="${h - pad}" class="yr-sc-axis"/>
+      <text x="${pad}" y="${h - 8}" class="yr-sc-t">${first[0].slice(5)}</text>
+      <text x="${w - pad}" y="${h - 8}" text-anchor="end" class="yr-sc-t">${last[0].slice(5)}</text>
+      <text x="${pad - 4}" y="${Y(hi) + 4}" text-anchor="end" class="yr-sc-t">${Math.round(hi - 2)}</text>
+      <text x="${pad - 4}" y="${Y(lo) + 4}" text-anchor="end" class="yr-sc-t">${Math.round(lo + 2)}</text>
+      <polyline points="${line}" class="yr-bat-line"/>
+      <circle cx="${X(0).toFixed(1)}" cy="${Y(first[1]).toFixed(1)}" r="3.5" class="yr-bat-dot"/>
+      <circle cx="${X(b.points.length - 1).toFixed(1)}" cy="${Y(last[1]).toFixed(1)}" r="3.5" class="yr-bat-dot"/>
+    </svg>
+    <p class="yr-note">年初 ${yrInt(b.start_km)} km → 年末 ${yrInt(b.end_km)} km
+      · 这一年衰减 ${b.drop_pct}%</p>`);
+}
+
 function yrCharging(c, cps) {
   const hasMap = cps.some(p => p.lat != null && p.lng != null);
   const costDiv = c.cost != null
@@ -177,6 +203,7 @@ function yrRender() {
       () => r.places.length ? yrPlaces(r.places) : "",
       () => r.months.length ? yrMonthsCard(r.months) : "",
       () => yrEnergy(s, r.months),
+      () => r.battery ? yrBattery(r.battery) : "",
       () => yrEfficiency(r.eff_points),
       () => r.charging.sessions ? yrCharging(r.charging, r.charge_points) : "",
       () => yrStrokes && yrStrokes.length ? yrFootprint(yrStrokes, s) : "",

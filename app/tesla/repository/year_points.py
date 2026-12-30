@@ -9,8 +9,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import Address, ChargingProcess
-from ..schemas import (YearChargePoint, YearCharging, YearEffPoint,
-                       YearReview, YearSummary)
+from ..schemas import (YearBattery, YearChargePoint, YearCharging,
+                       YearEffPoint, YearReview, YearSummary)
+from .charging import battery_health
 from .common import to_local, _year_bounds
 from .trips.trip_listing import _consumption, _eff_by_car
 from .year_review import (_addr_label, _by_year, _longest, _months,
@@ -89,6 +90,26 @@ def _charge_points(session: Session, year: int,
     return out
 
 
+def _battery(session: Session, year: int,
+             car_id: int | None = None) -> YearBattery | None:
+    """电池健康年卡 (3.18.0 续 7): 满电续航日采样按本地年筛, ≥2 点成卡;
+    抽稀到 ≤60 点 (曲线够看, 载荷轻)。口径与电池健康页同源。"""
+    series = battery_health(session, car_id).series
+    pts = [p for p in series if p.day.startswith(str(year))]
+    if len(pts) < 2:
+        return None
+    start_km, end_km = pts[0].range_km, pts[-1].range_km
+    step = max(1, len(pts) // 60)
+    sampled = pts[::step]
+    if sampled[-1] is not pts[-1]:
+        sampled.append(pts[-1])
+    return YearBattery(
+        points=[[p.day, round(p.range_km, 1)] for p in sampled],
+        start_km=round(start_km, 1), end_km=round(end_km, 1),
+        drop_pct=(round((start_km - end_km) / start_km * 100, 2)
+                  if start_km else 0.0))
+
+
 def year_review(session: Session, own: Session, year: int,
                 car_id: int | None = None) -> YearReview:
     """年度回顾整卡组 (故事流一次拉全; 散点/点位/充电在这, 其余在
@@ -101,7 +122,7 @@ def year_review(session: Session, own: Session, year: int,
             summary=YearSummary(year=year, km=0.0, trips=0, driving_days=0,
                                 kwh=None, wh_per_km=None),
             longest=None, places=[], months=[], charging=charging,
-            eff_points=[], charge_points=[], empty=True)
+            eff_points=[], battery=None, charge_points=[], empty=True)
     km = sum(float(d.distance) for d, _, _ in this if d.distance is not None)
     months = _months(session, this)
     return YearReview(
@@ -111,5 +132,6 @@ def year_review(session: Session, own: Session, year: int,
         months=months,
         charging=charging,
         eff_points=_eff_points(session, this),
+        battery=_battery(session, year, car_id),
         charge_points=_charge_points(session, year, car_id),
         empty=False)

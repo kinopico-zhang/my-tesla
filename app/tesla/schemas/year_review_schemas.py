@@ -53,6 +53,16 @@ class YearEffPoint(BaseModel):
     m: int
 
 
+class YearBattery(BaseModel):
+    """电池健康 (3.18.0 续 7): 年内满电续航日采样曲线 + 起止与衰降。
+    满电续航口径与电池健康页同源 (只采充到 100% 的过程)。"""
+
+    points: list[list]          # [[YYYY-MM-DD, km], …] 抽稀到 ≤60 点
+    start_km: float             # 年初 (首个采样日)
+    end_km: float               # 年末 (最后采样日)
+    drop_pct: float             # 这一年衰减百分比 (正 = 衰降)
+
+
 class YearChargePoint(BaseModel):
     """充电地点 (按次数降序 top): 充电位图用 (圆径 ∝ 次数)。"""
 
@@ -82,5 +92,6 @@ class YearReview(BaseModel):
     months: list[YearMonth]
     charging: YearCharging
     eff_points: list[YearEffPoint]
+    battery: YearBattery | None
     charge_points: list[YearChargePoint]
     empty: bool                  # 该年行程与充电都为零 → 前端空态卡

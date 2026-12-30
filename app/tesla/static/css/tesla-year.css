@@ -92,6 +92,11 @@
 .yr-hbar-v { font-size: 12px; color: var(--ink-2); text-align: right;
              font-variant-numeric: tabular-nums; }
 
+/* 电池健康曲线 (3.18.0 续 7): 2px 线 + 首尾点, 轴线/刻度同散点 */
+.yr-bat-line { fill: none; stroke: var(--green); stroke-width: 2;
+               stroke-linejoin: round; stroke-linecap: round; }
+.yr-bat-dot { fill: var(--bg); stroke: var(--green); stroke-width: 2; }
+
 /* 温度·电耗散点: 3px 点, 轴线退后, 刻度字 10px */
 .yr-sc { width: 100%; height: auto; margin-top: 6px; overflow: visible; }
 .yr-sc-dots circle { fill: var(--blue); opacity: .5; }
