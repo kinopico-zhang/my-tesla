@@ -14,8 +14,9 @@ from ..models import Drive
 from .common import _keep_pairs, _year_bounds
 from .map_roads import roads_rows
 
-YEAR_TRACK_BUDGET: Final = 24000  # 全年总点数预算 (热力线稿要密度, 3.17.0 提)
-YEAR_TRACK_MIN_PER: Final = 8     # 单笔至少留的点数 (更短的整笔保留)
+YEAR_TRACK_BUDGET: Final = 12000  # 全年总点数预算 (2026-12-30 降压: 24k 在内存吃紧的
+                                     # NAS 上叠出两连击不应答, 减半保形状)
+YEAR_TRACK_MIN_PER: Final = 6      # 单笔至少留的点数 (更短的整笔保留)
 
 
 def year_tracks(session: Session, own: Session, year: int,
