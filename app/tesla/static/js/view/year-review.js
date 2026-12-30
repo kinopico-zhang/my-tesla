@@ -65,17 +65,6 @@ function yrBarRow(months, get, unit, id) {
     <p class="yr-bars-lb" id="yr-lb-${id}">${lb}</p>`;
 }
 
-function yrIntensity(s, months) {
-  return yrCard(`<p class="yr-kicker">出行强度</p>
-    <div class="yr-duo">
-      <div><span class="yr-num sm">${yrInt(s.trips)}</span><span class="yr-unit">次行程</span></div>
-      <div><span class="yr-num sm">${yrInt(s.driving_days)}</span><span class="yr-unit">天在开车</span></div>
-    </div>
-    <p class="yr-chart-cap">逐月行程次数</p>
-    ${yrBarRow(months, m => m.trips, "次", "trips")}
-    <p class="yr-note">一年 ${yrInt(365 - s.driving_days)} 天, 车在歇着</p>`);
-}
-
 function yrLongest(l) {
   return yrCard(`<p class="yr-kicker">最长一程</p>
     <div class="yr-hero sm"><span class="yr-num">${yrInt(l.km)}</span><span class="yr-unit">km</span></div>
@@ -205,7 +194,6 @@ function yrRender() {
   } else {
     const cardFns = [
       () => yrCover(s),
-      () => yrIntensity(s, r.months),
       () => r.longest ? yrLongest(r.longest) : "",
       () => r.places.length ? yrPlaces(r.places) : "",
       () => r.months.length ? yrMonthsCard(r.months) : "",
@@ -231,58 +219,76 @@ function yrRender() {
   yrDrawAll();
 }
 
-/* canvas 投影: 经纬度包围盒等比贴合 (形状真, 不声明基准面) */
-function yrProject(pts, w, h, pad) {
+/* ---------------- 画布: 暗色轮廓底 (3.18.0 同日改版) ----------------
+   400×300 逻辑尺寸 (CSS 拉伸); 深色底 + 极淡经纬网格给一点地图感 ——
+   用户令「只勾勒一个轮廓, 不要那么多信息, 暗风格」(高德瓦片底图上线
+   半日即拆: 信息太杂颜色不对, mapbg 端点随之退役)。几何用包围盒等比
+   投影, 北在上 (首发版墨卡托投影 y 轴符号写反 = 足迹上下颠倒实锤,
+   本版回归 3.17 的正向投影)。 */
+const YR_MAP_W = 400, YR_MAP_H = 300;
+
+function yrProject(points, pad) {
   let west = Infinity, south = Infinity, east = -Infinity, north = -Infinity;
-  pts.forEach(([lng, lat]) => {
+  points.forEach(([lng, lat]) => {
     if (lng < west) west = lng;
     if (lng > east) east = lng;
     if (lat < south) south = lat;
     if (lat > north) north = lat;
   });
   const sx = (east - west) || 1, sy = (north - south) || 1;
-  const k = Math.min((w - 2 * pad) / sx, (h - 2 * pad) / sy);
-  const ox = pad + ((w - 2 * pad) - sx * k) / 2;
-  const oy = pad + ((h - 2 * pad) - sy * k) / 2;
+  const k = Math.min((YR_MAP_W - 2 * pad) / sx, (YR_MAP_H - 2 * pad) / sy);
+  const ox = pad + ((YR_MAP_W - 2 * pad) - sx * k) / 2;
+  const oy = pad + ((YR_MAP_H - 2 * pad) - sy * k) / 2;
   return ([lng, lat]) => [ox + (lng - west) * k, oy + (north - lat) * k];
 }
 
-function yrCtx(cv) {
-  const dpr = window.devicePixelRatio || 1;
-  const w = cv.clientWidth, h = Math.round(w * 0.7);
-  if (!w) return null;
-  cv.width = w * dpr;
-  cv.height = h * dpr;
+/* 暗底 + 极淡经纬网格 (唯一的地图像素, 无瓦片无道路无标注) */
+function yrMapCtx(cv) {
+  cv.width = YR_MAP_W;
+  cv.height = YR_MAP_H;
   const ctx = cv.getContext("2d");
-  ctx.scale(dpr, dpr);
-  return [ctx, w, h];
+  ctx.fillStyle = "#101216";
+  ctx.fillRect(0, 0, YR_MAP_W, YR_MAP_H);
+  ctx.strokeStyle = "rgba(255,255,255,.055)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = 40; x < YR_MAP_W; x += 40) {
+    ctx.moveTo(x + .5, 0);
+    ctx.lineTo(x + .5, YR_MAP_H);
+  }
+  for (let y = 50; y < YR_MAP_H; y += 50) {
+    ctx.moveTo(0, y + .5);
+    ctx.lineTo(YR_MAP_W, y + .5);
+  }
+  ctx.stroke();
+  return ctx;
 }
 
-/* 最长一程路线: 单笔路网折线 + 起终点圆点 */
+/* 最长一程路线: 单笔折线 + 起终点圆点 */
 function yrDrawRoute() {
   const cv = $("#yr-route");
   if (!cv || !yrData || !yrData.longest) return;
-  const setup = yrCtx(cv);
-  if (!setup) return;
-  const [ctx, w, h] = setup;
-  const P = yrProject(yrData.longest.route, w, h, 16);
+  const route = yrData.longest.route;
+  if (route.length < 2) return;
+  const ctx = yrMapCtx(cv);
+  const P = yrProject(route, 20);
   const color = getComputedStyle(cv).color;
-  ctx.lineWidth = 2.5;
+  ctx.lineWidth = 3;
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
   ctx.strokeStyle = color;
   ctx.beginPath();
-  yrData.longest.route.forEach(([lng, lat], i) => {
-    const [x, y] = P([lng, lat]);
-    if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+  route.forEach(([lng, lat], i) => {
+    const pt = P([lng, lat]);
+    if (i) ctx.lineTo(pt[0], pt[1]); else ctx.moveTo(pt[0], pt[1]);
   });
   ctx.stroke();
-  const [x0, y0] = P(yrData.longest.route[0]);
-  const [x1, y1] = P(yrData.longest.route[yrData.longest.route.length - 1]);
+  const first = P(route[0]);
+  const last = P(route[route.length - 1]);
   ctx.fillStyle = color;
-  [[x0, y0], [x1, y1]].forEach(([x, y]) => {
+  [first, last].forEach(pt => {
     ctx.beginPath();
-    ctx.arc(x, y, 4.5, 0, Math.PI * 2);
+    ctx.arc(pt[0], pt[1], 5, 0, Math.PI * 2);
     ctx.fill();
   });
 }
@@ -290,54 +296,51 @@ function yrDrawRoute() {
 /* 地点位图 (常去地点 / 充电点): 圆径 ∝ sqrt(量), 首名直标 */
 function yrDrawDots(cvId, points, valKey, fmt) {
   const cv = $(cvId);
-  if (!cv) return;
-  const setup = yrCtx(cv);
-  if (!setup) return;
-  const [ctx, w, h] = setup;
+  if (!cv || !points.length) return;
   const pts = points.filter(p => p.lat != null && p.lng != null)
     .map(p => [p.lng, p.lat]);
-  const P = yrProject(pts, w, h, 22);
+  if (pts.length < 2) return;
+  const ctx = yrMapCtx(cv);
+  const P = yrProject(pts, 24);
   const color = getComputedStyle(cv).color;
   const maxV = Math.max(...points.map(p => p[valKey]), 1);
   points.filter(p => p.lat != null && p.lng != null).forEach(p => {
-    const [x, y] = P([p.lng, p.lat]);
-    const r = 3 + Math.sqrt(p[valKey] / maxV) * 12;
+    const pt = P([p.lng, p.lat]);
+    const r = 3 + Math.sqrt(p[valKey] / maxV) * 11;
     ctx.globalAlpha = 0.45 + 0.55 * p[valKey] / maxV;
     ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.arc(pt[0], pt[1], r, 0, Math.PI * 2);
     ctx.fill();
   });
   ctx.globalAlpha = 1;
   const top = points[0];
-  const [x, y] = P([top.lng, top.lat]);
-  ctx.font = "11px -apple-system, sans-serif";
+  const tp = P([top.lng, top.lat]);
+  ctx.font = "12px -apple-system, sans-serif";
   ctx.textAlign = "center";
   ctx.fillStyle = color;
-  ctx.fillText(top.name.slice(0, 12), x, y - 16);
-  ctx.fillText(fmt(top), x, y + 24);
+  ctx.fillText(top.name.slice(0, 12), tp[0], tp[1] - 16);
+  ctx.fillText(fmt(top), tp[0], tp[1] + 24);
 }
 
 /* 足迹热力线稿: 叠加发光 (常走的路重叠更亮 —— 哪里常去一眼看出) */
 function yrDrawFootprint() {
   const cv = $("#yr-canvas");
   if (!cv || yrDrawn || !yrStrokes) return;
-  const setup = yrCtx(cv);
-  if (!setup) return;
-  const [ctx, w, h] = setup;
-  const P = yrProject(yrStrokes.flat(), w, h, 12);
-  const rgb = getComputedStyle(cv).color;
+  const ctx = yrMapCtx(cv);
+  const P = yrProject(yrStrokes.flat(), 14);
+  const color = getComputedStyle(cv).color;
   ctx.lineWidth = 1.2;
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
   ctx.globalCompositeOperation = "lighter";
-  ctx.strokeStyle = rgb;
+  ctx.strokeStyle = color;
   ctx.globalAlpha = 0.22;
   yrStrokes.forEach(stroke => {
     ctx.beginPath();
     stroke.forEach(([lng, lat], i) => {
-      const [x, y] = P([lng, lat]);
-      if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+      const pt = P([lng, lat]);
+      if (i) ctx.lineTo(pt[0], pt[1]); else ctx.moveTo(pt[0], pt[1]);
     });
     ctx.stroke();
   });
@@ -349,9 +352,9 @@ function yrDrawFootprint() {
 function yrDrawAll() {
   yrDrawRoute();
   yrDrawDots("#yr-places", yrData && yrData.places || [], "trips",
-    p => `${p.trips} 回`);
+             p => `${p.trips} 回`);
   yrDrawDots("#yr-chmap", yrData && yrData.charge_points || [], "sessions",
-    p => `${p.sessions} 次`);
+             p => `${p.sessions} 次`);
   yrDrawFootprint();
 }
 

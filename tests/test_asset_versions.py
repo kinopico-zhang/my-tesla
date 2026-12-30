@@ -50,7 +50,7 @@ def test_guard_assets_versioned_on_shell(auth):
                                                          #   v21: 驾驶员筛选并播放条行 + 进度条封顶
                                                          #   220px + 日期浮标去磨砂 (性能);
                                                          #   v20: 播放条挪地图卡外脚下
-                   ("js/tesla-map-adapter.js", 16),       # v16: 百度探针换 srcdoc 装载
+                   ("js/tesla-map-adapter.js", 17),       # v16: 百度探针换 srcdoc 装载
                                                          # (二段 getscript 是 document.write,
                                                          # 异步注入关闭文档被规范吞掉 →
                                                          # BMapGL 永远起不来, 任何 AK
@@ -216,7 +216,7 @@ def test_guard_assets_versioned_on_shell(auth):
                    ("css/tesla-pull-refresh.css", 3),   # v3: 曲线令牌采用 (ios); v1-2 历史漏钉, 本批补上
                    ("css/tesla-filter-bar.css", 6),     # 菜单圆键退役 (#menu-key 拆净,
                                                          # #bar-row.no-chips 整条收起)
-                   ("css/tesla-settings.css", 43),   # v43: 地图设置底部统一操作行
+                   ("css/tesla-settings.css", 44),   # v43: 地图设置底部统一操作行
                                                          # (.map-actions) + prov-opt 注释改向导专属;
                                                          # v42: prov-seg 分段钮
                                                          #   内容区 + 高 52/衬 8);
@@ -398,7 +398,7 @@ def test_guard_assets_versioned_on_shell(auth):
                                                          #   v4: bindGestures 回 drawer
                    ("js/view/settings-drivers.js", 6),  # v6: 加载失败 toast (别装空列表);
                                                          # v5: 左滑三钮 + 行内改名 (v4: bindGestures)
-                   ("js/view/settings-map.js", 22),  # v22: 服务商下拉 + 底部统一
+                   ("js/view/settings-map.js", 23),  # v22: 服务商下拉 + 底部统一
                                                          #   测试/保存 (四卡按钮行退役)
                                                          # v21: 服务商切换+百度两卡
                                                          # v19: 折叠块整链退役
@@ -439,7 +439,7 @@ def test_year_review_assets_versioned(auth):
     (year-review.js v3: 逐卡配图 + 年份伪视图; tesla-year.css v2: 强制
     吸附 + 图表样式), 抽屉加年度回顾一级组所以 tesla-drawer.js 升 v19。"""
     html = auth.get("/tesla").text
-    for ref in ("js/view/year-review.js?v=3", "css/tesla-year.css?v=2",
+    for ref in ("js/view/year-review.js?v=5", "css/tesla-year.css?v=4",
                 "js/tesla-drawer.js?v=19"):
         assert ref in html, f"{ref} 没带版本号"
 

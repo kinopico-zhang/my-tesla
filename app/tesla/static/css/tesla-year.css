@@ -1,4 +1,4 @@
-/* tesla-year.css — 年度回顾 (3.16.0 新增; 3.17.0 逐卡配图 + 吸附手感):
+/* tesla-year.css — 年度回顾 (3.16.0; 3.17.0 配图+吸附; 3.18.0 压高居中+暗色轮廓地图):
    一次一卡 mandatory 吸附 + scroll-snap-stop: always (一次滑动翻一页,
    用户点名「不要滑到一半退回来」); 图表自绘: 月柱 (细柱 4px 圆角数据端,
    柱间 6px, 点柱读数) / 同比逐月双柱 / 温度·电耗散点 (2px 轴线退后) /
@@ -19,8 +19,8 @@
 .yr-card {
   scroll-snap-align: start;
   scroll-snap-stop: always;
-  min-height: calc(var(--shell-h, 100dvh) - 170px);
-  padding: 20px 22px 32px;
+  min-height: calc(var(--shell-h, 100dvh) - 160px);
+  padding: 16px 20px 28px;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -35,8 +35,8 @@
   transition: opacity .5s var(--ease-ios), transform .5s var(--ease-ios);
 }
 
-.yr-kicker { font-size: 15px; color: var(--ink-2); margin-bottom: 14px; }
-.yr-note { font-size: 13px; color: var(--ink-3); margin-top: 16px; line-height: 1.6; }
+.yr-kicker { font-size: 15px; color: var(--ink-2); margin-bottom: 10px; }
+.yr-note { font-size: 13px; color: var(--ink-3); margin-top: 12px; line-height: 1.6; }
 .yr-flag { display: block; color: var(--amber); margin-top: 4px; }
 .yr-place { font-size: 30px; font-weight: 700; color: var(--ink-1); line-height: 1.3; }
 .yr-route { font-size: 17px; color: var(--ink-1); margin-top: 10px; line-height: 1.5; }
@@ -44,18 +44,18 @@
 .yr-hero { display: flex; align-items: baseline; justify-content: center; gap: 8px; }
 .yr-num { font-size: 72px; font-weight: 700; color: var(--ink-1); line-height: 1.05;
           font-variant-numeric: tabular-nums; letter-spacing: -1px; }
-.yr-hero.sm .yr-num { font-size: 52px; }
+.yr-hero.sm .yr-num { font-size: 46px; }
 .yr-unit { font-size: 18px; color: var(--ink-2); }
 
 .yr-duo { display: flex; justify-content: center; gap: 48px; }
 .yr-duo > div { display: flex; flex-direction: column; align-items: center; }
-.yr-duo .yr-num.sm { font-size: 44px; }
+.yr-duo .yr-num.sm { font-size: 38px; }
 
 /* 图卡小标 (图上方 12px 说明行) */
-.yr-chart-cap { font-size: 12px; color: var(--ink-3); margin: 14px 0 6px; }
+.yr-chart-cap { font-size: 12px; color: var(--ink-3); margin: 12px 0 4px; }
 
 /* 月柱: 细柱, 4px 圆角数据端 (贴基线), 柱间 6px; 点选读数 */
-.yr-bars { display: flex; align-items: flex-end; gap: 6px; height: 150px; }
+.yr-bars { display: flex; align-items: flex-end; gap: 6px; height: 112px; }
 .yr-bar { flex: 1; height: 100%; padding: 0; border: 0; background: none;
           display: flex; flex-direction: column; justify-content: flex-end; }
 .yr-bar i { display: block; height: calc(var(--h, 0) * 1%); background: var(--blue);
@@ -67,7 +67,7 @@
               font-variant-numeric: tabular-nums; }
 
 /* 同比逐月双柱: 每月两根 (当年亮 / 上一年暗), 2px 柱间缝 */
-.yr-dual { display: flex; align-items: flex-end; gap: 5px; height: 170px; }
+.yr-dual { display: flex; align-items: flex-end; gap: 5px; height: 132px; }
 .yr-dg { flex: 1; height: 100%; display: flex; flex-direction: column; }
 .yr-dg .col { flex: 1; min-height: 0; display: flex; align-items: flex-end; gap: 2px; }
 .yr-dg i { display: block; flex: 1; height: calc(var(--h, 0) * 1%);
@@ -83,7 +83,7 @@
 .yr-legend i.b { opacity: .35; }
 
 /* top5 横条: 名 + 条 + 数, 名字不压条 */
-.yr-hbars { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+.yr-hbars { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
 .yr-hbar { display: grid; grid-template-columns: 18px 96px 1fr 56px;
            align-items: center; gap: 8px; }
 .yr-hbar-n { font-size: 12px; color: var(--ink-3); }
@@ -102,7 +102,8 @@
 .yr-sc-t { font-size: 10px; fill: var(--ink-3); }
 
 /* canvas 图 (路线 / 地点位 / 足迹热力): 颜色吃 color 令牌 (JS 读 computed) */
-.yr-map { width: 100%; aspect-ratio: 4 / 3; color: var(--blue); margin-top: 14px; }
+.yr-map { width: 100%; aspect-ratio: 4 / 3; color: var(--blue); margin-top: 10px;
+           border: 1px solid var(--hairline); border-radius: 12px; }
 .yr-fp { aspect-ratio: 4 / 3; }
 
 /* 进度点: 列右缘竖排, 活动点拉长成短胶囊 */
@@ -119,4 +120,4 @@
             background: var(--blue); color: #fff; font-size: 14px; }
 
 /* 空态/尾卡多留一口气 */
-.yr-empty, .yr-tail { min-height: calc(var(--shell-h, 100dvh) - 170px); }
+.yr-empty, .yr-tail { min-height: calc(var(--shell-h, 100dvh) - 160px); }

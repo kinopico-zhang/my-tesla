@@ -16,15 +16,16 @@ def test_normalize_defaults_to_amap():
 
 
 def test_active_and_server_key_read_db(owndb):
-    """active/server_key 每轮现读 DB: 切 provider 换 key 不用重启;
-    高德读 amap_web_key, 百度读 baidu_server_ak (各自的服务端 key)。"""
+    """active 钉死高德 (2026-12-30 用户令「还原地图设置, 只保留高德」:
+    库里服务商列退役为惰性, 写了 baidu 也不再被读);
+    server_key 各家 key 现读照旧 (高德读 amap_web_key)。"""
     row = owndb.get(AppSetting, 1)
     assert map_providers.active(owndb) == "amap"     # 空列 = 高德
     assert map_providers.server_key(owndb, "amap") == "test-web-key"
     assert map_providers.server_key(owndb, "baidu") == ""   # 没配
     row.map_provider, row.baidu_server_ak = "baidu", "bsv-123"
     owndb.commit()
-    assert map_providers.active(owndb) == "baidu"
+    assert map_providers.active(owndb) == "amap"     # 钉死: 列值不再生效
     assert map_providers.server_key(owndb, "baidu") == "bsv-123"
     assert map_providers.server_key(owndb, "amap") == "test-web-key"
 

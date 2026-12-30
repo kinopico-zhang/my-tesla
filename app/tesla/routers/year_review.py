@@ -1,8 +1,8 @@
 """年度回顾 API (2026-12-29 新增): /tesla/yearreview/api 下的整卡组与
-轨迹线稿。year 缺省 = 本地当年 (可 ?year= 翻往年); 两口都按 (year,
-car_id) 作键进程内缓存 10 分钟 —— 短 TTL 防跨年端旧数 (2026-12-29
-定案), 往年数据封账后不再变, 命中即真; 轨迹线稿走自有库「走过之路」
-几何 (首发版原始点位 JOIN 千万级表挂死, 续批改道)。"""
+轨迹线稿。year 缺省 = 本地当年 (可 ?year= 翻往年); review/tracks 按
+(year, car_id) 键缓存 10 分钟 (短 TTL 防跨年端旧数), 轨迹线稿走自有库
+「走过之路」几何。(3.18.0 同日两拍: 先上过高德静态底图代理, 用户嫌
+瓦片信息太杂颜色不对 —— 拆净退役, 前端改自绘暗色轮廓底, 见 year-review.js。)"""
 import time
 from datetime import datetime, timezone
 

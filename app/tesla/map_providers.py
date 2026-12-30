@@ -75,9 +75,11 @@ def day_cap(provider: str, worker: str) -> int:
     return _DAY_CAPS[(normalize(provider), worker)]
 
 
-def active(own: Session) -> str:
-    """当前激活服务商 (map_provider 列, 每轮现读 —— 设置页切换零重启)。"""
-    return normalize(settings_map_store.map_provider_value(own))
+def active(own: Session) -> str:  # pylint: disable=unused-argument
+    """当前激活服务商 —— 2026-12-30 用户令「还原地图设置, 只保留高德」:
+    钉死 amap (map_provider 列退役为惰性, 库里的旧值不再被读)。
+    own 形参保留: 调用方 (worker 每轮) 签名不变。"""
+    return "amap"
 
 
 def server_key(own: Session, provider: str) -> str:
