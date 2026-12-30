@@ -439,7 +439,7 @@ def test_year_review_assets_versioned(auth):
     (year-review.js v3: 逐卡配图 + 年份伪视图; tesla-year.css v2: 强制
     吸附 + 图表样式), 抽屉加年度回顾一级组所以 tesla-drawer.js 升 v19。"""
     html = auth.get("/tesla").text
-    for ref in ("js/view/year-review.js?v=8", "css/tesla-year.css?v=6",
+    for ref in ("js/view/year-review.js?v=8", "css/tesla-year.css?v=7",
                 "js/tesla-drawer.js?v=19"):
         assert ref in html, f"{ref} 没带版本号"
 

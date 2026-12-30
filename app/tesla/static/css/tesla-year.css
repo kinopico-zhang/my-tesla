@@ -105,6 +105,8 @@
    圆角容器收口; 底图未就绪时容器占位同尺寸 (aspect-ratio 撑高) */
 .yr-amap { width: 100%; aspect-ratio: 4 / 3; margin-top: 10px;
             border-radius: 12px; overflow: hidden; background: #101216; }
+.yr-amap .amap-copyright, .yr-amap .amap-logo { display: none !important; }
+           /* "©…AutoNavi" 版权与 logo 按需求去掉 (其他地图页同款口径) */
 
 /* 进度点: 列右缘竖排, 活动点拉长成短胶囊 */
 #yr-dots { position: absolute; right: 7px; top: 50%; transform: translateY(-50%);
