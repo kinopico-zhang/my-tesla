@@ -347,8 +347,9 @@ async function yrInitCardMap(holder) {
         // 低倍一条线一色 = 该程众数档 (不按最热格, 免得整条变色);
         // 抽稀 thinFlat 阈随缩放 (全点喂 AMap 是 iOS 内存炸弹, 2026-12-31
         // 用户实锤「/tesla 重复出现问题」)
-        // 起手视角 (续 36): 最热格上的真实点 = 主活动区 —— 全点质心会落
-        // 在多城之间的无人区, 用户实锤「中间的视角不知道去哪了」
+        // 起手视角 (续 36): 常去地点第一名 = 语义主场 —— 全点质心会落
+        // 在多城之间的无人区 (用户实锤「中间的视角不知道去哪了」); 热格
+        // 兜底 (places 没坐标时)
         const stat = new Map();       // 全局格计数 (Σ 各程逐格次数)
         const cellSeqs = yrStrokes.map(r => {
           const cells = [];
@@ -363,15 +364,21 @@ async function yrInitCardMap(holder) {
         });
         let max = 1, maxKey = null;
         stat.forEach((v, k) => { if (v > max) { max = v; maxKey = k; } });
-        let hot = null;                // 最热格上的第一个真实点
-        for (const r of yrStrokes) {
-          if (hot) break;
-          for (let i = 0; i < r.pts.length; i += 2)
-            if (RoadsGrid.cellKey(r.pts[i], r.pts[i + 1]) === maxKey) {
-              hot = [r.pts[i], r.pts[i + 1]];
-              break;
-            }
-        }
+        // 起手锚链: 常去地点第一名 (语义主场, 用户认的「哪儿」) → 最热格
+        // (过车次数最高, 高速走廊也会赢) 兜底。单看热格会锚去宝岗走廊
+        // 而不是华为主场 (生产实测)
+        let hot = null;
+        const p0 = yrData && yrData.places && yrData.places[0];
+        if (p0 && p0.lat != null && p0.lng != null) hot = [p0.lng, p0.lat];
+        if (!hot)
+          for (const r of yrStrokes) {
+            if (hot) break;
+            for (let i = 0; i < r.pts.length; i += 2)
+              if (RoadsGrid.cellKey(r.pts[i], r.pts[i + 1]) === maxKey) {
+                hot = [r.pts[i], r.pts[i + 1]];
+                break;
+              }
+          }
         map = mapLib.createMap(holder,
             { zoom: 11, center: hot ? mapLib.gcj(hot) : undefined });
         const domOf = cells => {       // 众数档: 跨档只多出细节不整条翻转
