@@ -347,7 +347,8 @@ async function yrInitCardMap(holder) {
         // 低倍一条线一色 = 该程众数档 (不按最热格, 免得整条变色);
         // 抽稀 thinFlat 阈随缩放 (全点喂 AMap 是 iOS 内存炸弹, 2026-12-31
         // 用户实锤「/tesla 重复出现问题」)
-        map = mapLib.createMap(holder, { zoom: 11, center: [114.05, 22.55] });
+        // 起手视角 (续 36): 最热格上的真实点 = 主活动区 —— 全点质心会落
+        // 在多城之间的无人区, 用户实锤「中间的视角不知道去哪了」
         const stat = new Map();       // 全局格计数 (Σ 各程逐格次数)
         const cellSeqs = yrStrokes.map(r => {
           const cells = [];
@@ -360,8 +361,19 @@ async function yrInitCardMap(holder) {
           for (const [k, c] of per) stat.set(k, (stat.get(k) || 0) + c);
           return cells;
         });
-        let max = 1;
-        stat.forEach(v => { if (v > max) max = v; });
+        let max = 1, maxKey = null;
+        stat.forEach((v, k) => { if (v > max) { max = v; maxKey = k; } });
+        let hot = null;                // 最热格上的第一个真实点
+        for (const r of yrStrokes) {
+          if (hot) break;
+          for (let i = 0; i < r.pts.length; i += 2)
+            if (RoadsGrid.cellKey(r.pts[i], r.pts[i + 1]) === maxKey) {
+              hot = [r.pts[i], r.pts[i + 1]];
+              break;
+            }
+        }
+        map = mapLib.createMap(holder,
+            { zoom: 11, center: hot ? mapLib.gcj(hot) : undefined });
         const domOf = cells => {       // 众数档: 跨档只多出细节不整条翻转
           const hist = new Map();
           for (const k of cells) {
@@ -432,21 +444,19 @@ async function yrInitCardMap(holder) {
           if (li < lines.length) requestAnimationFrame(reveal);
         };
         requestAnimationFrame(reveal);
-        // 视野 (续 26): 质心 zoom 11 起手 → 动画拉全览
-        let sx = 0, sy = 0, n = 0;
+        // 视野 (续 26/36): 起手钉在主活动区 (建图即最热格中心, 看点亮),
+        // 3.2s 后拉全年全览 —— 中间不再有质心跳转 (质心在多城之间)
         let west = Infinity, south = Infinity, east = -Infinity, north = -Infinity;
         yrStrokes.forEach(r => {
           for (let i = 0; i < r.pts.length; i += 2) {
             const lng = r.pts[i], lat = r.pts[i + 1];
-            sx += lng; sy += lat; n += 1;
             if (lng < west) west = lng;
             if (lng > east) east = lng;
             if (lat < south) south = lat;
             if (lat > north) north = lat;
           }
         });
-        if (n) {
-          map.setZoomAndCenter(11, mapLib.gcj([sx / n, sy / n]));
+        if (Number.isFinite(west)) {
           setTimeout(() => {
             try { map.setBounds(mapLib.bounds([west, south, east, north])); }
             catch (_e) { /* 离场毁图后收尾, 放过 */ }

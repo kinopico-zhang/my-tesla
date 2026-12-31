@@ -29,13 +29,14 @@
   justify-content: center;
   align-items: stretch;
   text-align: center;
+  /* 入场只淡入不位移: 卡体 translateY 与吸附滑行 (0.3s) 时长不同步
+     (过渡 0.5s), 滚停时卡还在挪 18px = 「停止前抖一下」(2026-12-31
+     用户实锤); 位移动效只留给卡内件 (柱/数字) */
   opacity: 0;
-  transform: translateY(18px);
 }
 .yr-card.on {
   opacity: 1;
-  transform: none;
-  transition: opacity .5s var(--ease-ios), transform .5s var(--ease-ios);
+  transition: opacity .5s var(--ease-ios);
 }
 
 .yr-kicker { font-size: 15px; color: var(--ink-2); margin-bottom: 10px; }
