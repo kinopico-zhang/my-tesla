@@ -154,8 +154,10 @@ def test_year_battery_curve(db, auth):
 
 
 def test_year_tracks_from_roads(db, owndb, auth):
-    """轨迹线稿画「走过之路」(DriveRoad.pts 几何, 2026-12-29 续批改道):
-    没拟合的行程不画; 原始 positions 千万级无 drive_id 索引, 线稿不走它。"""
+    """轨迹线稿画「走过之路」(DriveRoad.pts 几何, 2026-12-29 续批改道;
+    2026-12-31 续 35 改形 {pts 平铺, g 推断层} 与足迹页 /roads/stream
+    同口径): 没拟合的行程不画; 原始 positions 千万级无 drive_id 索引,
+    线稿不走它。"""
     import json
     seed_car(db)
     seed_addresses(db)
@@ -166,13 +168,15 @@ def test_year_tracks_from_roads(db, owndb, auth):
     owndb.add(DriveRoad(
         drive_id=1, status="ok", v=3, n=10, km=5.0,
         pts=json.dumps([114.0, 22.5, 114.01, 22.51, 114.02, 22.52,
-                        114.03, 22.53, 114.04, 22.54])))
+                        114.03, 22.53, 114.04, 22.54]),
+        gaps="[[1, 2]]"))       # 中段一格推断: 前端画灰虚线不进计数
     owndb.commit()
     ts = auth.get(f"{TRACKS}?year=2026").json()
     assert len(ts) == 1                          # 没拟合的那程不画
     stroke = ts[0]
-    assert stroke[0] == [114.0, 22.5]            # 首点保真
-    assert stroke[-1] == [114.04, 22.54]         # 末点保真
+    assert stroke["pts"][:2] == [114.0, 22.5]    # 首点保真 (平铺)
+    assert stroke["pts"][-2:] == [114.04, 22.54]  # 末点保真
+    assert stroke["g"] == [[1, 2]]               # 推断层区间原样透传
     assert auth.get(f"{TRACKS}?year=2019").json() == []
 
 

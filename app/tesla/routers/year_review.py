@@ -5,6 +5,7 @@
 瓦片信息太杂颜色不对 —— 拆净退役, 前端改自绘暗色轮廓底, 见 year-review.js。)"""
 import time
 from datetime import datetime, timezone
+from typing import Any
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
@@ -19,7 +20,7 @@ router = APIRouter(prefix="/tesla/yearreview/api")
 _CACHE_TTL = 600.0    # 秒
 _review_cache: dict[tuple[int, int | None], tuple[float, YearReview]] = {}
 _tracks_cache: dict[tuple[int, int | None],
-                    tuple[float, list[list[list[float]]]]] = {}
+                    tuple[float, list[dict[str, Any]]]] = {}
 
 
 def _default_year() -> int:

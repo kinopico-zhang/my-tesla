@@ -525,7 +525,11 @@ with database.session_factory()() as db:  # pylint: disable=not-callable
             roads_rows.append(roads_repo.road_row(
                 did, "ok", roads_fit.ROAD_FIT_V,
                 [round(v, 5) for p in pts for v in p], len(pts),
-                round(km, 2), "", []))
+                round(km, 2), "", (
+                    # 每 6 程中段一格「可能走过」: 推断层灰虚线要有戏
+                    # 可演 (2026-12-31 续 35 足迹页配方照抄, 生产真有断档)
+                    [[len(pts) // 3, 2 * len(pts) // 3]]
+                    if did % 6 == 3 else [])))
             d_lo, d_hi = DWELL[tier(kb)]
             dwell_h = d_lo + (d_hi - d_lo) * ((did * 7) % 11) / 10
             if si == len(seq) - 1:         # 轮末回家 → 轮间 gap (±10% 抖动

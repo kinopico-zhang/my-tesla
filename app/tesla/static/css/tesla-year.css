@@ -15,12 +15,15 @@
 .sec-head { display: flex; align-items: baseline; gap: 8px; padding: 0 16px 4px; }
 .sec-head h2 { font-size: 26px; font-weight: 700; letter-spacing: -.5px; }
 
-/* 卡: 近满屏 (扣掉标题/进度点/底部让位), 内容垂直居中 */
+/* 卡: 壳高一整张 (var(--shell-h) 只在 tesla-base.css 定, iOS 冻矮补偿
+   跟着走; 进度点是右侧竖条不占高) —— 卡高 = 吸附视口, 内容在卡内垂直
+   居中 = 上下空间天然等高 (2026-12-31 用户点名「整体上下居中, 上下
+   空间等高」; 旧 -160px 扣减让卡顶贴 0 底悬 160, 整卡偏上 80px) */
 .yr-card {
   scroll-snap-align: start;
   scroll-snap-stop: always;
-  min-height: calc(var(--shell-h, 100dvh) - 160px);
-  padding: 16px 20px 28px;
+  min-height: var(--shell-h, 100dvh);
+  padding: 24px 20px;
   display: flex;
   flex-direction: column;
   justify-content: center;

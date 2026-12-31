@@ -184,7 +184,9 @@ def test_map_roads_colors_and_grid_css(auth):
     html = _shell(auth)
     for hexc in ("#3d6fa8", "#21a179", "#d9a521", "#e5484d"):
         assert html.count(hexc) >= 2, f"{hexc} 应同时出现在 JS 锚点与 CSS 渐变"
-    assert html.count("#8e99ab") == 1, "推断虚线灰应只在 GUESS_OPT (图例样例已退役)"
+    # 2 份 = 足迹页 GUESS_OPT + 年度回顾足迹卡同配方副本 (2026-12-31
+    # 续 35 用户点名照抄足迹页渲染, 两视图各自持一份; 图例样例仍退役)
+    assert html.count("#8e99ab") == 2, "推断虚线灰应只在两份 GUESS_OPT"
     assert "#view-map .lg-grad {" in html
     assert "linear-gradient(to right, #3d6fa8, #21a179 33.33%," in html
     assert ".lg-sw" not in html, "四色点图例应随热力渐变条退役"

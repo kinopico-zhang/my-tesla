@@ -17,6 +17,8 @@ let yrBooted = false;    // 首进才拉
 let yrData = null;       // review 载荷 (渲染/点柱复用)
 let yrStrokes = null;    // 足迹热力线稿
 let yrIO = null;         // 卡片入场观察器 (重渲染时换新)
+const yrMaps = {};      // data-kind → AMap 实例 (重渲染时 destroy 重建,
+                        // 离场也毁 —— 同屏只留视野内一张, iOS 内存)
 // 深链年份: 装载期读 ?year= (boot 洗参前), 非四位数字不当数;
 // 抽屉年份叶行走 yrShow() 现改
 let yrYear = YR_INT_RE.test(YR_YEAR_PARAM || "") ? +YR_YEAR_PARAM : null;
@@ -233,16 +235,28 @@ function yrRender() {
   }
   const flow = $("#yr-flow");
   yrDestroyMaps();
-  flow.innerHTML = parts;
-  const cards = [...flow.querySelectorAll(".yr-card")];
+  flow.innerHTML = parts;  const cards = [...flow.querySelectorAll(".yr-card")];
   $("#yr-dots").innerHTML = cards.map((_, i) => `<i data-i="${i}"></i>`).join("");
   if (yrIO) yrIO.disconnect();
   yrIO = new IntersectionObserver(es => {
     es.forEach(x => {
-      if (!x.isIntersecting) return;
+      const holder = x.target.querySelector(".yr-amap");
+      if (!x.isIntersecting) {
+        // 离场毁图 (续 35): 五个 AMap 实例全程存活 + 足迹数万顶点是
+        // iOS 崩溃放大器 —— 同屏只留正看着的这一张, 回看再建 (故事流
+        // 一屏一卡, 重建 ~1s 可接受)
+        if (holder && holder.dataset.mapped) {
+          const m = yrMaps[holder.dataset.kind];
+          if (m) {
+            try { m.map.destroy(); } catch (_e) { /* 已随 DOM 销毁 */ }
+            delete yrMaps[holder.dataset.kind];
+          }
+          delete holder.dataset.mapped;
+        }
+        return;
+      }
       x.target.classList.add("on");
       x.target.querySelectorAll(".yr-num[data-count]").forEach(yrCountUp);
-      const holder = x.target.querySelector(".yr-amap");
       if (holder && !holder.dataset.mapped) yrInitCardMap(holder);
     });
   }, { root: $("#yr-scroll"), threshold: 0.4 });
@@ -254,8 +268,6 @@ function yrRender() {
    走 mapLib.ready 全局单飞 (其他地图页共用); WGS-84 点一律 mapLib.gcj()
    转渲染坐标; 视野 setFitView 自适应, 不再自算投影 (自绘 canvas 与
    墨卡托/gcj 内联换算整链退役)。 */
-const yrMaps = {};      // data-kind → AMap 实例 (重渲染时 destroy 重建)
-
 function yrDestroyMaps() {
   Object.values(yrMaps).forEach(m => {
     try { m.map.destroy(); } catch (_e) { /* 已随 DOM 销毁则放过 */ }
@@ -329,47 +341,91 @@ async function yrInitCardMap(holder) {
         }
         yrMaps.n_chstations = marks.length;
       } else if (kind === "footprint") {
-        // 足迹地图同款渲染 (3.18.0 续 10): RoadsGrid 栅格计数 → 对数色阶
+        // 足迹地图页配方原样照抄 (续 35, 用户点名「参考足迹地图的代码,
+        // 只渲染路不渲染真实轨迹」): 证实段主档单线 + 推断层灰虚线 + 显示
+        // 抽稀。次数计数只从证实段来 (rowSpans 挖洞, 可能走过 ≠ 走过);
+        // 低倍一条线一色 = 该程众数档 (不按最热格, 免得整条变色);
+        // 抽稀 thinFlat 阈随缩放 (全点喂 AMap 是 iOS 内存炸弹, 2026-12-31
+        // 用户实锤「/tesla 重复出现问题」)
         map = mapLib.createMap(holder, { zoom: 11, center: [114.05, 22.55] });
-        const stat = new Map();
-        const flats = yrStrokes.map(s => {
-          const flat = [];
-          s.forEach(p => { flat.push(p[0], p[1]); });
-          RoadsGrid.cellsForFlat(flat).forEach(
-            k => stat.set(k, (stat.get(k) || 0) + 1));
-          return flat;
+        const stat = new Map();       // 全局格计数 (Σ 各程逐格次数)
+        const cellSeqs = yrStrokes.map(r => {
+          const cells = [];
+          for (const s of RoadsGrid.rowSpans(r.pts, r.g || [])) {
+            const c = RoadsGrid.cellsForFlat(r.pts.slice(s[0], s[1]));
+            for (let i = 0; i < c.length; i++) cells.push(c[i]);
+          }
+          const per = new Map();       // 本程内每格次数 (折返重走照计)
+          for (const k of cells) per.set(k, (per.get(k) || 0) + 1);
+          for (const [k, c] of per) stat.set(k, (stat.get(k) || 0) + c);
+          return cells;
         });
         let max = 1;
         stat.forEach(v => { if (v > max) max = v; });
+        const domOf = cells => {       // 众数档: 跨档只多出细节不整条翻转
+          const hist = new Map();
+          for (const k of cells) {
+            const b = RoadsGrid.stepOf(stat.get(k) || 1, max);
+            hist.set(b, (hist.get(b) || 0) + 1);
+          }
+          let best = 0, n = -1;
+          for (const [b, c] of hist)
+            if (c > n || (c === n && b > best)) { best = b; n = c; }
+          return best || RoadsGrid.stepOf(1, max);
+        };
         const tierOpts = z => (z < 11
           ? { strokeWeight: 2, strokeOpacity: 0.45 }
           : z < 14 ? { strokeWeight: 2.2, strokeOpacity: 0.5 }
           : { strokeWeight: 3, strokeOpacity: 0.55 });
-        const lines = flats.map(flat => {
-          let hi = 0;
-          for (let i = 0; i < flat.length; i += 2) {
-            const c = stat.get(RoadsGrid.cellKey(flat[i], flat[i + 1])) || 0;
-            if (c > hi) hi = c;
-          }
+        const decStep = z => 540 / (256 * Math.pow(2, z));
+        const pathOf = (flat, z) => {
+          const use = RoadsGrid.thinFlat(flat, decStep(z));
           const path = [];
-          for (let i = 0; i < flat.length - 2; i += 2) {
-            path.push(mapLib.gcj([flat[i], flat[i + 1]]));
+          for (let i = 0; i < use.length - 2; i += 2)
+            path.push(mapLib.gcj([use[i], use[i + 1]]));
+          path.push(mapLib.gcj([use[use.length - 2], use[use.length - 1]]));
+          return path;
+        };
+        const GUESS_OPT = { strokeColor: "#8e99ab", strokeOpacity: 0.6,
+                            strokeWeight: 2, strokeStyle: "dashed",
+                            strokeDasharray: [8, 6], zIndex: 55,
+                            lineJoin: "round" };
+        const lines = [];
+        yrStrokes.forEach((r, idx) => {
+          const b = domOf(cellSeqs[idx]);
+          for (const s of RoadsGrid.rowSpans(r.pts, r.g || []))
+            lines.push(Object.assign(mapLib.polyline(Object.assign({
+              path: pathOf(r.pts.slice(s[0], s[1]), 11),
+              strokeColor: RoadsGrid.stepColor(b),
+              zIndex: 60 + b }, tierOpts(11))), { _flat: r.pts.slice(s[0], s[1]) }));
+          for (const gi of (r.g || [])) {   // 推断层: 灰虚线「可能走过」
+            const a = Math.max(0, gi[0] | 0) * 2;
+            const e = Math.min(r.pts.length / 2 - 1, gi[1] | 0) * 2;
+            if (e - a < 2) continue;
+            lines.push(Object.assign(mapLib.polyline(Object.assign(
+              {}, GUESS_OPT,
+              { path: pathOf(r.pts.slice(a, e + 2), 11) })),
+              { _flat: r.pts.slice(a, e + 2), _guess: true }));
           }
-          path.push(mapLib.gcj([flat[flat.length - 2], flat[flat.length - 1]]));
-          return mapLib.polyline(Object.assign({
-            path, strokeColor: RoadsGrid.stepColor(RoadsGrid.stepOf(hi, max)),
-            zIndex: 60 + RoadsGrid.stepOf(hi, max) }, tierOpts(14)));
         });
         map.add(lines);
+        let drawnZoom = 11;   // 起画缩放: 差 ≥2 级才整版重抽路径 (同足迹页)
         map.on("zoomend", () => {
-          const o = tierOpts(map.getZoom());
-          lines.forEach(l => l.setOptions(o));
+          const z = map.getZoom();
+          const o = tierOpts(z);
+          lines.forEach(l => { if (!l._guess) l.setOptions(o); });
+          if (Math.abs(z - drawnZoom) >= 2) {
+            drawnZoom = z;
+            lines.forEach(l => l.setPath(pathOf(l._flat, z)));
+          }
         });
         // 点亮动画 (续 27): 全部线先藏起, 按时间序逐批 show
         lines.forEach(l => l.hide());
         let li = 0;
         const per = Math.max(4, Math.ceil(lines.length / 150));
         const reveal = () => {
+          // 毁图即停 (离场 destroy 后 AMap 对象作废, show 会抛)
+          if (!yrMaps.footprint || yrMaps.footprint.map !== map) return;
           for (let k = 0; k < per && li < lines.length; k++, li++) {
             lines[li].show();
           }
@@ -379,17 +435,21 @@ async function yrInitCardMap(holder) {
         // 视野 (续 26): 质心 zoom 11 起手 → 动画拉全览
         let sx = 0, sy = 0, n = 0;
         let west = Infinity, south = Infinity, east = -Infinity, north = -Infinity;
-        yrStrokes.forEach(s => s.forEach(([lng, lat]) => {
-          sx += lng; sy += lat; n += 1;
-          if (lng < west) west = lng;
-          if (lng > east) east = lng;
-          if (lat < south) south = lat;
-          if (lat > north) north = lat;
-        }));
+        yrStrokes.forEach(r => {
+          for (let i = 0; i < r.pts.length; i += 2) {
+            const lng = r.pts[i], lat = r.pts[i + 1];
+            sx += lng; sy += lat; n += 1;
+            if (lng < west) west = lng;
+            if (lng > east) east = lng;
+            if (lat < south) south = lat;
+            if (lat > north) north = lat;
+          }
+        });
         if (n) {
           map.setZoomAndCenter(11, mapLib.gcj([sx / n, sy / n]));
           setTimeout(() => {
-            map.setBounds(mapLib.bounds([west, south, east, north]));
+            try { map.setBounds(mapLib.bounds([west, south, east, north])); }
+            catch (_e) { /* 离场毁图后收尾, 放过 */ }
           }, 3200);
         }
         yrMaps.n_footprint = lines.length;
